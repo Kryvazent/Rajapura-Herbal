@@ -1,0 +1,68 @@
+
+HTTP 200 · Illustrative success response.json
+{
+  "success": true,
+  "sessionId": "cs_abcdefghijklmnop",
+  "environmentType": "prod",
+  "sessionState": "used",
+  "used": true,
+  "canProceed": false,
+  "expiresAt": "2026-11-02T09:00:00.000Z",
+  "paymentMethod": "pay_by_bank",
+  "paymentReference": "<18-digit-payment-id>",
+  "paymentStatus": "succeeded",
+  "paymentStatusObservedAt": "2026-12-11T09:10:00.000Z",
+  "close": {
+    "operationId": null,
+    "status": "not_requested",
+    "reasonCode": null,
+    "reason": null,
+    "requestedAt": null,
+    "closedAt": null
+  },
+  "engine": "onelink",
+  "paidAt": "2026-12-11 14:40:00",
+  "merchantOrderReference": "INV-42",
+  "attempts": [
+    {
+      "paymentMethod": "pay_by_bank",
+      "paymentReference": "<18-digit-payment-id>",
+      "status": "succeeded",
+      "startedAt": "2026-12-11T09:05:00.000Z"
+    }
+  ],
+  "duplicatePaymentCount": 0,
+  "inquiry": {
+    "checkedAt": "2026-12-11T09:10:00.000Z",
+    "throttled": false,
+    "checks": [
+      {
+        "paymentMethod": "pay_by_bank",
+        "paymentReference": "<18-digit-payment-id>",
+        "recordedStatus": "pending",
+        "providerStatus": "succeeded",
+        "providerChecked": true,
+        "applied": true,
+        "result": "UPDATED_FROM_PROVIDER"
+      }
+    ]
+  }
+}
+
+
+Provider-defined values can vary. Confirm complete fields and state names for the selected product.
+
+
+
+Local error response.json
+{
+  "success": false,
+  "result": {
+    "resultCode": "INVALID_SIGNATURE",
+    "resultMessage": "Correct the cause described by the API",
+    "resultStatus": "F"
+  }
+}
+
+Inspect HTTP status and Content-Type
+Local errors, provider errors, plain-text rate limits and binary images can have different shapes. Payment creation or redirects require authoritative result verification.

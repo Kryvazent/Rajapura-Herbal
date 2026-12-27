@@ -1,0 +1,83 @@
+Close session
+Close an unused checkout so it cannot start a payment.
+
+/aps/merchant/checkout-session/prod/close/{sessionId}
+
+
+Path parameters
+Parameter	Required	Description
+sessionId
+string
+
+Required	Nonempty reference returned by the provider. URL-encode path identifiers and sign the exact encoded path.
+
+
+Body parameters
+Parameter	Required	Description
+reasonCode
+string
+
+Optional	Exact code: ORDER_CANCELLED, CUSTOMER_REQUEST, DUPLICATE_ORDER or OTHER. Defaults to ORDER_CANCELLED.
+reason
+string
+
+Optional	Trimmed; maximum 256 characters.
+
+
+
+
+
+Request Body example
+{
+  "reasonCode": "ORDER_CANCELLED",
+  "reason": "Customer cancelled the order"
+}
+
+
+ Server request
+ async function sendMerchantRequest() {
+  const crypto = require('node:crypto');
+  const fs = require('node:fs');
+  
+  const baseUrl = process.env.SRIPAY_BASE_URL; // Confirm the deployment URL, including any prefix.
+  const url = new URL(baseUrl.replace(/\/+$/, '') + '/aps/merchant/checkout-session/prod/close/{sessionId}');
+  // Replace path placeholders with URL-encoded provider references.
+  const payload = {
+    "reasonCode": "ORDER_CANCELLED",
+    "reason": "Customer cancelled the order"
+  };
+  const rawBody = JSON.stringify(payload);
+  const timestamp = new Date().toISOString();
+  const message = 'POST' + url.pathname + timestamp + rawBody;
+  const signature = crypto.sign('sha256', Buffer.from(message, 'utf8'), {
+    key: fs.readFileSync(process.env.SRIPAY_DEVELOPER_PRIVATE_KEY_FILE),
+    dsaEncoding: 'der',
+  }).toString('base64');
+  
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: {
+      clientId: process.env.SRIPAY_CLIENT_ID,
+      'x-signature': signature,
+      'x-timestamp': timestamp,
+      'Content-Type': 'application/json',
+    },
+    body: rawBody,
+  });
+  const rawResponse = await response.text(); // Retain exact text for signature verification.
+  // Inspect HTTP status and Content-Type before parsing JSON.
+}
+
+sendMerchantRequest().catch(console.error);
+
+
+
+
+Integration notes
+Signed server request; no checkout token required. Use the generated cs_ ID with 16 URL-safe characters after the prefix. Application, merchant, outlet and environment must match.
+Only reasonCode and reason are accepted. Closure is idempotent: repeated calls return the original operation, reason and timestamps with alreadyClosed: true.
+Expired unused sessions return 200 SESSION_ALREADY_EXPIRED without recording closure. Claimed, used and uncertain attempts return 409 PAYMENT_ALREADY_STARTED, even after token expiry. This endpoint does not invoke refunds or voids.
+If the response is lost or returns 503, call payment inquiry to see the session state. Closed sessions reject proceed with 410 SESSION_CLOSED.
+One-link engine: a card order whose customer has not started card entry closes with the session; any other unfinished payment returns 409 PAYMENT_ALREADY_STARTED, and a paid session 409 PAYMENT_ALREADY_PAID.
+
+

@@ -1,0 +1,384 @@
+import mongoose from "mongoose";
+import Cart from "../models/Cart.js";
+import Customer from "../models/Customer.js";
+import PaymentSession from "../models/PaymentSession.js";
+import { createSriPayCheckoutSession, createSriPayMerchantOrderReference, inquireSriPayCheckoutSession, closeSriPayCheckoutSession } from "../services/sriPayService.js";
+import { fulfillPaidSriPaySession } from "../services/sriPayFulfillmentService.js";
+
+const isSriLankanAddress = (value) => /\b(?:sri\s*lanka|sri\s*lankan|ceylon)\b/i.test(value);
+const isSriLankanMobile = (value) => {
+  const phone = value.trim().replace(/[\s().-]/g, "");
+  return /^(?:\+94|0094)7\d{8}$/.test(phone) || /^07\d{8}$/.test(phone);
+};
+const isDatabaseError = (error) => /^(?:Mongo|Mongoose)/.test(error?.name ?? "")
+  || /database connection is not available|server selection|MongoNetwork|MongoServer|buffering timed out|topology was destroyed|connection.*timed out|failed to connect/i.test(error?.message ?? "");
+const getSriPayErrorMessage = (error, action) => {
+  const messages = {
+    INVALID_REQUEST_BODY: "The payment request was rejected. Check the selected products and currency, then try again.",
+    MISSING_API_HEADERS: "SriPay’s server authentication headers are missing. Please contact us.",
+    CURRENCY_MISMATCH: "SriPay is not accepting this currency for the merchant outlet. Please contact us before retrying.",
+    NO_PAYMENT_METHODS_AVAILABLE: "SriPay has no active payment methods for this outlet. Please contact us.",
+    INVALID_TIMESTAMP: "SriPay rejected the server timestamp. Please try again shortly.",
+    INVALID_ENVIRONMENT_TYPE: "SriPay rejected the configured environment. Please contact us.",
+    INVALID_CLIENT_ID: "SriPay rejected the configured client ID. Please contact us.",
+    MISSING_CLIENT_ID: "SriPay client ID is missing from the server configuration. Please contact us.",
+    INVALID_SIGNATURE: "SriPay rejected the server signature. Please contact us.",
+    MISSING_PUBLIC_KEY: "SriPay’s verification key is not configured. Please contact us.",
+    API_AUTH_CHECK_FAILED: "SriPay could not authenticate this application. Please contact us.",
+    API_NOT_ENABLED: "SriPay checkout is not enabled for this application. Please contact us.",
+    APPLICATION_NOT_FOUND: "SriPay could not find this payment application. Please contact us.",
+    APPLICATION_INACTIVE: "SriPay has disabled this application. Please contact us.",
+    MISSING_MERCHANT_DETAILS: "SriPay merchant or outlet details are incomplete. Please contact us.",
+    ENVIRONMENT_MISMATCH: "SriPay’s application environment does not match this checkout. Please contact us.",
+    OUTLET_NOT_ACTIVE: "SriPay’s merchant outlet is not active. Please contact us.",
+    MERCHANT_NOT_FOUND: "SriPay could not find the merchant for this outlet. Please contact us.",
+    MERCHANT_NOT_ACTIVE: "SriPay’s merchant account is not active. Please contact us.",
+    PRODUCT_NOT_APPROVED: "SriPay has not approved this product for production yet. Please contact us.",
+    SESSION_NOT_FOUND: "SriPay could not find this payment session. If you may have paid, contact us before trying again.",
+    PAYMENT_ALREADY_STARTED: "A payment has already started for this session. Check its status; it cannot be closed.",
+    PAYMENT_ALREADY_PAID: "SriPay reports that this session is already paid. Check your orders for confirmation.",
+    SESSION_CLOSED: "This payment session is closed. Start a new checkout if you have not paid.",
+    INVALID_INQUIRY_REQUEST: "The payment inquiry request was invalid. Please contact us.",
+    INVALID_SESSION_ID: "SriPay rejected the payment session reference. Please contact us with your payment details.",
+    CHECKOUT_SESSION_INQUIRY_UNAVAILABLE: "SriPay could not complete the inquiry. Check again shortly before taking any action.",
+    CHECKOUT_SESSION_CLOSE_UNAVAILABLE: "SriPay could not confirm session closure. Check the payment inquiry before trying again.",
+    SANDBOX_NOT_AVAILABLE: "SriPay does not provide sandbox checkout for this product. Please contact us.",
+    RATE_LIMITED: "SriPay is receiving too many requests. Wait a little and try again.",
+  };
+  if (messages[error?.resultCode]) return messages[error.resultCode];
+  if (/not configured|private key|must use HTTPS/i.test(error?.message ?? "")) {
+    return "SriPay is not fully configured on the server yet. Please contact us.";
+  }
+  if (action === "inquiry") return "SriPay could not confirm the payment status. Do not pay again; check again shortly or contact us.";
+  if (action === "close") return "Could not confirm whether the session closed. Check payment status before trying again.";
+  if (error?.resultCode) return `SriPay returned ${error.resultCode}. Please contact us before retrying.`;
+  return "SriPay could not create the checkout session. Review your cart and try again.";
+};
+
+export const createSriPaySession = async (req, res) => {
+  if (req.session?.role !== "USER") return res.status(403).json({ success: false, message: "Customer account required" });
+
+  const { address, country, contactNumber, additionalNote = "", productIds, currency } = req.body ?? {};
+  if (![address, country, contactNumber].every((value) => typeof value === "string" && value.trim())) {
+    return res.status(422).json({ success: false, message: "Address, country, and contact number are required" });
+  }
+  if (/^(?:LK|Sri Lanka)$/i.test(country.trim()) || isSriLankanMobile(contactNumber) || isSriLankanAddress(address)) {
+    return res.status(422).json({ success: false, message: "Orders cannot use a Sri Lankan delivery country, phone number, or address" });
+  }
+  if (!Array.isArray(productIds) || productIds.length === 0 || productIds.length > 100
+    || productIds.some((id) => !mongoose.isValidObjectId(id))
+    || new Set(productIds.map(String)).size !== productIds.length) {
+    return res.status(422).json({ success: false, message: "Select valid items for checkout" });
+  }
+  if (!["LKR", "USD"].includes(currency)) return res.status(422).json({ success: false, message: "Choose a valid payment currency" });
+  if (typeof additionalNote !== "string" || additionalNote.length > 1000) {
+    return res.status(422).json({ success: false, message: "Delivery note cannot exceed 1000 characters" });
+  }
+
+  try {
+    const [customer, cart] = await Promise.all([
+      Customer.findById(req.session.userId).select("status"),
+      Cart.findOne({ customer: req.session.userId }).populate("items.product"),
+    ]);
+    if (!customer || customer.status !== "ACTIVE") return res.status(401).json({ success: false, message: "Customer account is not available" });
+
+    const selectedIds = new Set(productIds.map(String));
+    const selectedItems = (cart?.items ?? []).filter(({ product }) => product && selectedIds.has(product._id.toString()));
+    if (selectedItems.length !== selectedIds.size) {
+      return res.status(422).json({ success: false, message: "One or more selected items are no longer in your cart" });
+    }
+
+    const products = selectedItems.map(({ product, qty }) => {
+      const legacyPriceMatchesCurrency = new RegExp(`^${currency}\\s`, "i").test(product.price || "");
+      const rawPrice = currency === "LKR"
+        ? product.priceLKR || (legacyPriceMatchesCurrency ? product.price : "")
+        : product.priceUSD || (legacyPriceMatchesCurrency ? product.price : "");
+      const price = Number(String(rawPrice).replace(/^(USD|LKR)\s*/i, "").replace(/,/g, "").trim());
+      return { product: product._id, name: product.name, qty, price };
+    });
+    if (products.some(({ price, qty }) => !Number.isFinite(price) || price <= 0 || !Number.isSafeInteger(qty) || qty < 1)) {
+      return res.status(422).json({ success: false, message: "One or more selected products do not have a valid price in this currency" });
+    }
+
+    const unresolvedSession = await PaymentSession.findOne({
+      customer: customer._id,
+      $or: [
+        { creationStatus: { $in: ["creating", "uncertain"] } },
+        {
+          creationStatus: "created",
+          sessionState: { $nin: ["closed", "expired"] },
+          providerPaymentStatus: { $nin: ["failed", "expired", "succeeded"] },
+        },
+        { creationStatus: "created", providerPaymentStatus: "succeeded", order: null },
+      ],
+    }).sort({ createdAt: -1 }).select("merchantOrderReference creationStatus");
+    if (unresolvedSession) {
+      return res.status(409).json({
+        success: false,
+        message: `An earlier payment session is still active or unconfirmed (${unresolvedSession.merchantOrderReference}). Check or close that session before starting another payment.`,
+      });
+    }
+
+    const total = products.reduce((sum, product) => sum + product.price * product.qty, 0);
+    if (!Number.isFinite(total) || total <= 0) {
+      return res.status(422).json({ success: false, message: "The selected items have an invalid checkout total" });
+    }
+    const amount = total.toFixed(2);
+    const redirectUrl = process.env.SRIPAY_REDIRECT_URL?.trim();
+    const merchantOrderReference = createSriPayMerchantOrderReference();
+    const paymentSession = await PaymentSession.create({
+      customer: customer._id,
+      checkoutLockCustomer: customer._id,
+      merchantOrderReference,
+      amount,
+      currency,
+      delivery: {
+        address: address.trim(),
+        country: country.trim(),
+        contactNumber: contactNumber.trim(),
+        additionalNote: additionalNote.trim(),
+      },
+      products,
+    });
+
+    let result;
+    try {
+      result = await createSriPayCheckoutSession({
+        amount,
+        currency,
+        description: `Rajapura Herbal order (${products.reduce((sum, product) => sum + product.qty, 0)} items)`,
+        redirectUrl,
+        merchantOrderReference,
+      });
+    } catch (error) {
+      const configurationError = /not configured|private key|must use HTTPS/i.test(error?.message ?? "");
+      const uncertain = error?.outcomeUncertain === true || error?.status >= 500 || (error?.requestSent === true && !Number.isInteger(error?.status));
+      paymentSession.creationStatus = uncertain ? "uncertain" : "failed";
+      if (!uncertain) paymentSession.checkoutLockCustomer = undefined;
+      try {
+        await paymentSession.save();
+      } catch (saveError) {
+        console.error("Could not save SriPay session creation outcome:", { merchantOrderReference, message: saveError?.message });
+        return res.status(503).json({
+          success: false,
+          message: `Could not save the payment session result. Do not start another payment. Contact us with reference ${merchantOrderReference}.`,
+          merchantOrderReference,
+        });
+      }
+      console.error("SriPay checkout session request failed:", {
+        merchantOrderReference,
+        message: error?.message,
+        status: error?.status,
+        resultCode: error?.resultCode,
+        uncertain,
+      });
+      return res.status(configurationError ? 503 : uncertain ? 503 : (error?.status === 429 ? 429 : 502)).json({
+        success: false,
+        message: uncertain
+          ? `SriPay’s response was uncertain. Do not start another payment. Contact us with reference ${merchantOrderReference}.`
+          : getSriPayErrorMessage(error, "create"),
+        merchantOrderReference,
+        resultCode: error?.resultCode,
+      });
+    }
+
+    try {
+      paymentSession.sessionId = result.sessionId;
+      paymentSession.token = result.token;
+      paymentSession.checkoutUrl = result.checkoutUrl;
+      paymentSession.expiresAt = result.expiresAt ? new Date(result.expiresAt) : undefined;
+      paymentSession.creationStatus = "created";
+      await paymentSession.save();
+    } catch (error) {
+      console.error("SriPay session created but could not be saved locally:", {
+        merchantOrderReference,
+        sessionId: result.sessionId,
+        message: error?.message,
+      });
+      return res.status(503).json({
+        success: false,
+        message: `SriPay created the session, but it could not be saved safely. Do not start another payment. Contact us with reference ${merchantOrderReference}.`,
+        merchantOrderReference,
+      });
+    }
+
+    return res.status(201).json({
+      success: true,
+      data: {
+        checkoutUrl: result.checkoutUrl,
+        sessionId: result.sessionId,
+        merchantOrderReference: result.merchantOrderReference,
+        amount,
+        currency,
+        expiresAt: result.expiresAt,
+      },
+    });
+  } catch (error) {
+    if (error?.code === 11000) {
+      return res.status(409).json({
+        success: false,
+        message: "Another online checkout is already being prepared or is still active. Check the existing payment session before retrying.",
+      });
+    }
+    console.error("SriPay checkout session creation failed:", {
+      message: error?.message,
+      status: error?.status,
+      resultCode: error?.resultCode,
+    });
+    const isConfigError = /not configured|private key/i.test(error?.message ?? "");
+    const databaseError = isDatabaseError(error);
+    return res.status(isConfigError || databaseError ? 503 : 502).json({
+      success: false,
+      message: databaseError
+        ? "We could not save your checkout details, so SriPay was not contacted. Please try again later."
+        : getSriPayErrorMessage(error, "create"),
+    });
+  }
+};
+
+export const inquireSriPaySession = async (req, res) => {
+  if (req.session?.role !== "USER") return res.status(403).json({ success: false, message: "Customer account required" });
+  const sessionId = typeof req.params.sessionId === "string" ? req.params.sessionId.trim() : "";
+  if (!sessionId || sessionId.length > 200) return res.status(422).json({ success: false, message: "A valid payment session ID is required" });
+
+  let providerPaymentStatus = "";
+  try {
+    const paymentSession = await PaymentSession.findOne({ sessionId, customer: req.session.userId });
+    if (!paymentSession) return res.status(404).json({ success: false, message: "Payment session not found" });
+
+    const result = await inquireSriPayCheckoutSession(paymentSession.sessionId);
+    if ((result.sessionId && result.sessionId !== paymentSession.sessionId)
+      || (result.merchantOrderReference && result.merchantOrderReference !== paymentSession.merchantOrderReference)) {
+      const mismatch = new Error("SriPay inquiry references did not match the stored payment session");
+      mismatch.status = 502;
+      throw mismatch;
+    }
+    providerPaymentStatus = result.paymentStatus ?? "";
+    paymentSession.providerPaymentStatus = typeof result.paymentStatus === "string" ? result.paymentStatus : "unknown";
+    paymentSession.sessionState = typeof result.sessionState === "string" ? result.sessionState : "unknown";
+    paymentSession.paymentMethod = typeof result.paymentMethod === "string" ? result.paymentMethod : "";
+    paymentSession.paymentReference = typeof result.paymentReference === "string" ? result.paymentReference : "";
+    paymentSession.paidAt = typeof result.paidAt === "string" ? result.paidAt : "";
+    paymentSession.latestInquiry = result.inquiry ?? null;
+    if (result.close) paymentSession.close = result.close;
+    if (["closed", "expired"].includes(paymentSession.sessionState)
+      || ["failed", "expired"].includes(paymentSession.providerPaymentStatus)) {
+      paymentSession.checkoutLockCustomer = undefined;
+    }
+    await paymentSession.save();
+
+    let fulfillment = null;
+    if (result.paymentStatus === "succeeded") {
+      fulfillment = await fulfillPaidSriPaySession(paymentSession._id);
+      if (fulfillment.processing) {
+        return res.status(202).json({
+          success: true,
+          data: {
+            sessionId: result.sessionId,
+            sessionState: result.sessionState,
+            paymentStatus: "succeeded",
+            orderProcessing: true,
+            merchantOrderReference: paymentSession.merchantOrderReference,
+          },
+        });
+      }
+    }
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        sessionId: result.sessionId,
+        sessionState: result.sessionState,
+        canProceed: result.canProceed,
+        paymentStatus: result.paymentStatus ?? "unknown",
+        paymentMethod: result.paymentMethod ?? "",
+        paymentReference: result.paymentReference ?? "",
+        paidAt: result.paidAt ?? "",
+        merchantOrderReference: result.merchantOrderReference ?? paymentSession.merchantOrderReference,
+        attempts: result.attempts ?? [],
+        inquiry: result.inquiry ?? null,
+        close: result.close ?? paymentSession.close,
+        amount: paymentSession.amount,
+        currency: paymentSession.currency,
+        orderCreated: Boolean(fulfillment?.order),
+        orderId: fulfillment?.order?._id?.toString(),
+        emailNotifications: fulfillment?.emailDelivery ?? null,
+      },
+    });
+  } catch (error) {
+    console.error("SriPay payment inquiry failed:", {
+      sessionId,
+      message: error?.message,
+      status: error?.status,
+      resultCode: error?.resultCode,
+    });
+    const isConfigError = /not configured|private key/i.test(error?.message ?? "");
+    const databaseError = isDatabaseError(error);
+    return res.status(isConfigError || databaseError ? 503 : error?.status === 429 ? 429 : error?.status === 404 ? 404 : 502).json({
+      success: false,
+      message: providerPaymentStatus === "succeeded"
+        ? "SriPay confirmed your payment, but the order could not be saved yet. Do not pay again. Check again shortly or contact us with your payment session ID."
+        : databaseError
+          ? "We could not access your saved payment session. Please refresh and check again before trying another payment."
+        : getSriPayErrorMessage(error, "inquiry"),
+    });
+  }
+};
+
+export const closeSriPaySession = async (req, res) => {
+  if (req.session?.role !== "USER") return res.status(403).json({ success: false, message: "Customer account required" });
+  const sessionId = typeof req.params.sessionId === "string" ? req.params.sessionId.trim() : "";
+  if (!sessionId || sessionId.length > 200) return res.status(422).json({ success: false, message: "A valid payment session ID is required" });
+
+  const allowedReasonCodes = ["ORDER_CANCELLED", "CUSTOMER_REQUEST", "DUPLICATE_ORDER", "OTHER"];
+  const reasonCode = req.body?.reasonCode;
+  const reason = req.body?.reason;
+  if (reasonCode !== undefined && !allowedReasonCodes.includes(reasonCode)) {
+    return res.status(422).json({ success: false, message: "Choose a valid session close reason" });
+  }
+  if (reason !== undefined && (typeof reason !== "string" || reason.trim().length > 256)) {
+    return res.status(422).json({ success: false, message: "Session close reason cannot exceed 256 characters" });
+  }
+
+  try {
+    const paymentSession = await PaymentSession.findOne({ sessionId, customer: req.session.userId });
+    if (!paymentSession) return res.status(404).json({ success: false, message: "Payment session not found" });
+
+    const result = await closeSriPayCheckoutSession(paymentSession.sessionId, {
+      reasonCode: reasonCode ?? "CUSTOMER_REQUEST",
+      ...(reason?.trim() && { reason: reason.trim() }),
+    });
+    paymentSession.sessionState = typeof result.sessionState === "string" ? result.sessionState : paymentSession.sessionState;
+    paymentSession.providerPaymentStatus = typeof result.paymentStatus === "string" ? result.paymentStatus : paymentSession.providerPaymentStatus;
+    paymentSession.close = result.close ?? null;
+    if (["closed", "expired"].includes(paymentSession.sessionState)) paymentSession.checkoutLockCustomer = undefined;
+    await paymentSession.save();
+
+    return res.status(200).json({
+      success: true,
+      data: {
+        sessionId: result.sessionId,
+        sessionState: result.sessionState,
+        canProceed: result.canProceed,
+        paymentStatus: result.paymentStatus ?? paymentSession.providerPaymentStatus,
+        close: result.close ?? null,
+        alreadyClosed: result.alreadyClosed ?? false,
+      },
+    });
+  } catch (error) {
+    console.error("SriPay session close failed:", {
+      sessionId,
+      message: error?.message,
+      status: error?.status,
+      resultCode: error?.resultCode,
+    });
+    const isConfigError = /not configured|private key/i.test(error?.message ?? "");
+    const databaseError = isDatabaseError(error);
+    return res.status(isConfigError || databaseError ? 503 : error?.status === 429 ? 429 : error?.status === 404 ? 404 : 502).json({
+      success: false,
+      message: databaseError
+        ? "We could not load your payment session. Check payment status before trying to close it again."
+        : getSriPayErrorMessage(error, "close"),
+    });
+  }
+};

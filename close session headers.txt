@@ -1,0 +1,28 @@
+Request headers
+Parameter	Required	Description
+clientId
+{{clientId}}
+
+Required	Required. Application client ID; alias x-api-client-id. clientId takes precedence.
+x-signature
+{{signature}}
+
+Required	Required. Standard Base64 SHA-256 signature; application keys use ECDSA P-256, DER encoding.
+x-timestamp
+{{timestamp}}
+
+Required	Required. Fresh ISO 8601 UTC timestamp within 120 seconds of server time. Legacy x-timesatamp takes precedence.
+Content-Type
+application/json
+
+Required	Required for JSON request bodies.
+
+
+
+Request signing input
+UPPERCASE_HTTP_METHOD + FULL_REQUEST_PATH_WITHOUT_QUERY + TIMESTAMP + EXACT_BODY_TEXT
+
+
+
+Keep private keys on your server
+Sign the exact encoded request path and transmitted body. Exclude host and query from the signing input; generate a fresh timestamp.

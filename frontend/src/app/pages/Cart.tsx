@@ -76,6 +76,11 @@ export default function Cart() {
   const [isFinalizingPaymentSlipUpload, setIsFinalizingPaymentSlipUpload] = useState(false);
   const [paymentSlipUploadComplete, setPaymentSlipUploadComplete] = useState(false);
   const [orderResult, setOrderResult] = useState<{ success: boolean; message: string } | null>(null);
+  const [paymentInquiry, setPaymentInquiry] = useState<PaymentInquiryResult | null>(null);
+  const [paymentInquiryLoading, setPaymentInquiryLoading] = useState(false);
+  const [paymentSessionClosing, setPaymentSessionClosing] = useState(false);
+  const [paymentInquiryError, setPaymentInquiryError] = useState("");
+  const [paymentInquiryVisible, setPaymentInquiryVisible] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState<"" | "Payment slip" | "Online payment">("");
   const [paymentSlipOpen, setPaymentSlipOpen] = useState(false);
   const [paymentSlipStep, setPaymentSlipStep] = useState<"bank" | "upload">("bank");
@@ -174,6 +179,81 @@ export default function Cart() {
       });
     return () => controller.abort();
   }, [countryRetry]);
+  const runPaymentInquiry = async (sessionId: string) => {
+    setPaymentInquiryLoading(true);
+    setPaymentInquiryError("");
+    setPaymentInquiryVisible(true);
+    try {
+      const response = await axios.post(`${API_BASE_URL}/user/payments/sripay/${encodeURIComponent(sessionId)}/inquiry`, {}, { withCredentials: true });
+      const result = response.data?.data ?? null;
+      setPaymentInquiry(result);
+      if (result?.orderCreated) window.dispatchEvent(new Event("rajapura:cart-updated"));
+      if (result?.orderCreated) window.sessionStorage.removeItem("rajapuraSriPaySessionId");
+      if (["closed", "expired"].includes(result?.sessionState)) {
+        window.sessionStorage.removeItem("rajapuraSriPaySessionId");
+      }
+      if (result?.paymentStatus === "succeeded" && result.orderCreated) {
+        const emails = result.emailNotifications;
+        const emailMessage = emails?.customerSent && emails?.companySent
+          ? (si ? "ඔබට සහ රාජපුරා හර්බල් සමාගමට තහවුරු කිරීමේ ඊමේල් යවා ඇත." : "Confirmation emails were sent to you and Rajapura Herbal.")
+          : emails?.pending?.length
+            ? (si ? "ඇණවුම සාර්ථකයි, නමුත් තහවුරු කිරීමේ ඊමේල් එකක් හෝ කිහිපයක් යැවීමට නොහැකි විය. පිටපතක් අවශ්‍ය නම් අප හා සම්බන්ධ වන්න." : "Your order is placed, but one or more confirmation emails could not be sent. Please contact us if you need a copy.")
+            : (si ? "ඔබගේ ඇණවුම සාර්ථකව සටහන් කර ඇත." : "Your order is placed.");
+        const orderCode = result.orderId?.slice(-7).toUpperCase();
+        navigate("/profile", {
+          replace: true,
+          state: {
+            section: "orders",
+            paymentMessage: si
+              ? `ගෙවීම සාර්ථකයි. ඇණවුම #${orderCode} තහවුරු කර ඇත. ${emailMessage}`
+              : `Payment successful. Order #${orderCode} is confirmed. ${emailMessage}`,
+          },
+        });
+      }
+    } catch (error: any) {
+      setPaymentInquiryError(error.response?.data?.message ?? "Could not check the payment status. Please try again.");
+    } finally {
+      setPaymentInquiryLoading(false);
+    }
+  };
+  const closePaymentSession = async () => {
+    const sessionId = window.sessionStorage.getItem("rajapuraSriPaySessionId");
+    if (!sessionId) return;
+    setPaymentSessionClosing(true);
+    setPaymentInquiryError("");
+    try {
+      const response = await axios.post(`${API_BASE_URL}/user/payments/sripay/${encodeURIComponent(sessionId)}/close`, {
+        reasonCode: "CUSTOMER_REQUEST",
+        reason: "Customer cancelled the checkout",
+      }, { withCredentials: true });
+      const result = response.data?.data;
+      if (result) setPaymentInquiry((current) => current ? { ...current, ...result } : { ...result, paymentStatus: result.paymentStatus ?? "unknown" });
+      if (["closed", "expired"].includes(result?.sessionState)) {
+        window.sessionStorage.removeItem("rajapuraSriPaySessionId");
+      }
+    } catch (error: any) {
+      setPaymentInquiryError(error.response?.data?.message ?? "Could not close the payment session. Check payment status before trying again.");
+    } finally {
+      setPaymentSessionClosing(false);
+    }
+  };
+  useEffect(() => {
+    if (!authChecked || !signedIn) return;
+    const url = new URL(window.location.href);
+    const isPaymentReturn = url.searchParams.get("payment") === "inquiry"
+      || url.searchParams.has("sessionId")
+      || Boolean(window.sessionStorage.getItem("rajapuraSriPaySessionId"));
+    if (!isPaymentReturn) return;
+    const sessionId = url.searchParams.get("sessionId") || window.sessionStorage.getItem("rajapuraSriPaySessionId");
+    window.history.replaceState(window.history.state, "", url.pathname);
+    if (!sessionId) {
+      setPaymentInquiryVisible(true);
+      setPaymentInquiryError("We couldn’t find the payment session to check. Please contact us with your order details.");
+      return;
+    }
+    window.sessionStorage.setItem("rajapuraSriPaySessionId", sessionId);
+    void runPaymentInquiry(sessionId);
+  }, [authChecked, signedIn]);
   const save = async (next: Item[]) => {
     const previous = items;
     setItems(next);
@@ -270,6 +350,23 @@ export default function Cart() {
       let orderId: string | undefined;
       let paymentSlipFileName = "";
       const selectedProductIds = selectedItems.map((item) => String(item.product._id));
+      if (checkoutPaymentMethod === "Online payment") {
+        checkoutStage = "create SriPay session";
+        const sessionResponse = await axios.post(`${API_BASE_URL}/user/payments/sripay/session`, {
+          ...checkoutDetails,
+          productIds: selectedProductIds,
+          currency: country === "LK" ? "LKR" : "USD",
+        }, { withCredentials: true });
+        const checkoutUrl = sessionResponse.data?.data?.checkoutUrl;
+        if (typeof checkoutUrl !== "string" || !checkoutUrl.startsWith("https://")) {
+          throw new Error("SriPay did not return a valid checkout link.");
+        }
+        if (typeof sessionResponse.data?.data?.sessionId === "string") {
+          window.sessionStorage.setItem("rajapuraSriPaySessionId", sessionResponse.data.data.sessionId);
+        }
+        window.location.assign(checkoutUrl);
+        return;
+      }
       if (checkoutPaymentMethod === "Payment slip") {
         if (!paymentSlip) throw new Error("Choose a payment slip image or PDF to upload.");
         if (paymentSlip.size > 4 * 1024 * 1024) throw new Error("The payment slip must be 4 MB or smaller.");
@@ -340,11 +437,15 @@ export default function Cart() {
         data: error?.data ?? error?.response?.data,
         cause: error?.cause?.message ?? error?.cause,
       });
-      setCheckoutOpen(false);
-      setOrderResult({
-        success: false,
-        message: si ? "ඔබගේ ඇණවුම සම්පූර්ණ කළ නොහැකි විය. කරුණාකර නැවත උත්සාහ කරන්න." : getOrderErrorMessage(error),
-      });
+      if (checkoutPaymentMethod === "Online payment") {
+        setCheckoutError(error.response?.data?.message ?? getOrderErrorMessage(error));
+      } else {
+        setCheckoutOpen(false);
+        setOrderResult({
+          success: false,
+          message: si ? "ඔබගේ ඇණවුම සම්පූර්ණ කළ නොහැකි විය. කරුණාකර නැවත උත්සාහ කරන්න." : getOrderErrorMessage(error),
+        });
+      }
     } finally {
       setIsUploadingPaymentSlip(false);
       setIsFinalizingPaymentSlipUpload(false);
@@ -525,6 +626,29 @@ export default function Cart() {
           .cart-item-remove{padding:7px 8px!important}
         }
       `}</style>
+      {paymentInquiryVisible && <section role="status" aria-live="polite" style={{ margin: "0 0 18px", padding: "15px 17px", border: "1px solid rgba(45,80,22,.16)", borderRadius: 14, color: "#31551F", background: "#F1F5E9" }}>
+        <strong style={{ display: "block", marginBottom: 5 }}>{si ? "මාර්ගගත ගෙවීමේ තත්ත්වය" : "Online payment status"}</strong>
+        {paymentInquiryLoading ? <p style={{ margin: 0, color: "#526746" }}>{si ? "SriPay වෙතින් ගෙවීම තහවුරු කරමින්…" : "Checking payment with SriPay…"}</p> : paymentInquiryError ? <p role="alert" style={{ margin: "0 0 9px", color: "#8F2D26" }}>{paymentInquiryError}</p> : paymentInquiry ? <div style={{ display: "grid", gap: 4, color: "#526746", fontSize: ".86rem" }}>
+          <span>{si ? "ගෙවීම" : "Payment"}: <strong>{paymentInquiry.paymentStatus}</strong>{paymentInquiry.sessionState ? ` · ${paymentInquiry.sessionState}` : ""}</span>
+          {paymentInquiry.paymentMethod && <span>{si ? "ගෙවීම් ක්‍රමය" : "Method"}: {paymentInquiry.paymentMethod}</span>}
+          {paymentInquiry.paymentReference && <span>{si ? "ගෙවීම් යොමුව" : "Payment reference"}: {paymentInquiry.paymentReference}</span>}
+          {paymentInquiry.attempts?.map((attempt, index) => <span key={`${attempt.paymentReference ?? index}-${attempt.status ?? "attempt"}`}>{si ? "ගෙවීමේ උත්සාහය" : "Payment attempt"}: {attempt.paymentMethod ?? "SriPay"} · {attempt.status ?? "unknown"}{attempt.paymentReference ? ` · ${attempt.paymentReference}` : ""}</span>)}
+          {paymentInquiry.close?.status && <span>{si ? "සැසියේ වසා දැමීම" : "Session close"}: {paymentInquiry.close.status}</span>}
+          {paymentInquiry.paymentStatus === "failed" && <span>{si ? "ගෙවීම අසාර්ථකයි. ඇණවුමක් සාදා නැත." : "SriPay reports the payment failed. No order was created."}</span>}
+          {paymentInquiry.paymentStatus === "expired" && <span>{si ? "ගෙවීම් සැසිය කල් ඉකුත් වී ඇත. ඇණවුමක් සාදා නැත." : "The payment session expired before payment completed. No order was created."}</span>}
+          {paymentInquiry.sessionState === "expired" && paymentInquiry.paymentStatus !== "expired" && <span>{si ? "ගෙවීම් සැසිය කල් ඉකුත් වී ඇත. නැවත ගෙවීමට නව ඇණවුමක් ආරම්භ කරන්න." : "This checkout session expired. Start a new checkout if you still want to order."}</span>}
+          {paymentInquiry.paymentStatus === "not_started" && <span>{si ? "මෙම සැසියෙන් ගෙවීමක් ආරම්භ කර නැත. ඔබට සැසිය අවලංගු කළ හැක." : "No payment attempt was started. You can close this unused checkout."}</span>}
+          {paymentInquiry.paymentStatus === "pending" && <span>{si ? "ගෙවීම තවමත් සැකසෙමින් පවතී. තහවුරු කිරීම සඳහා නැවත පරීක්ෂා කරන්න." : "Payment is still processing. Check again for confirmation."}</span>}
+          {paymentInquiry.paymentStatus === "unknown" && <span>{si ? "SriPay වෙතින් තත්ත්වය තවම තහවුරු කර නැත." : "SriPay could not confirm the payment status yet."}</span>}
+          {paymentInquiry.inquiry?.checks?.[0]?.result && <span>{si ? "SriPay පරීක්ෂණය" : "SriPay check"}: {paymentInquiry.inquiry?.checks?.[0]?.result}</span>}
+          {paymentInquiry.paymentStatus === "succeeded" && paymentInquiry.orderProcessing && <span>{si ? "ගෙවීම තහවුරුයි. ඇණවුම සුරක්ෂිතව සකසමින් පවතී; මොහොතකින් නැවත පරීක්ෂා කරන්න." : "Payment confirmed. Your order is being saved safely; check again shortly."}</span>}
+          {paymentInquiry.paymentStatus === "succeeded" && !paymentInquiry.orderCreated && !paymentInquiry.orderProcessing && <span>{si ? "ගෙවීම තහවුරුයි. ඇණවුම සකසමින් පවතී." : "Payment confirmed. Order processing is still underway."}</span>}
+          {paymentInquiry.inquiry?.throttled && <span>{si ? `නැවත පරීක්ෂා කිරීමට තත්පර ${paymentInquiry.inquiry.retryAfterSeconds ?? 10}ක් රැඳී සිටින්න.` : `SriPay recently checked this session. Try again in ${paymentInquiry.inquiry.retryAfterSeconds ?? 10} seconds.`}</span>}
+          {paymentInquiry.paymentStatus === "succeeded" && <span>{si ? "ගෙවීම SriPay විසින් තහවුරු කර ඇත." : "SriPay has confirmed the payment."}</span>}
+        </div> : null}
+        {paymentInquiry?.sessionState === "active" && paymentInquiry.canProceed === true && paymentInquiry.paymentStatus === "not_started" && <button type="button" disabled={paymentSessionClosing || paymentInquiryLoading} onClick={() => void closePaymentSession()} style={{ marginTop: 10, marginRight: 8, padding: "7px 12px", border: "1px solid rgba(143,45,38,.24)", borderRadius: 20, color: "#8F2D26", background: "#FFFEFA", fontWeight: 700, cursor: paymentSessionClosing ? "wait" : "pointer" }}>{paymentSessionClosing ? (si ? "සැසිය වසමින්…" : "Closing session…") : (si ? "ගෙවීම අවලංගු කරන්න" : "Cancel online payment")}</button>}
+        <button type="button" disabled={paymentInquiryLoading || !window.sessionStorage.getItem("rajapuraSriPaySessionId")} onClick={() => { const sessionId = window.sessionStorage.getItem("rajapuraSriPaySessionId"); if (sessionId) void runPaymentInquiry(sessionId); }} style={{ marginTop: 10, padding: "7px 12px", border: "1px solid rgba(45,80,22,.2)", borderRadius: 20, color: "#31551F", background: "#FFFEFA", fontWeight: 700, cursor: paymentInquiryLoading ? "wait" : "pointer" }}>{si ? "නැවත පරීක්ෂා කරන්න" : "Check again"}</button>
+      </section>}
       {cartError && <p role="alert" style={{ margin: "0 0 16px", padding: "12px 15px", borderRadius: 10, color: "#8F2D26", background: "#FFF3F0", border: "1px solid #E6B6AE" }}>{cartError}</p>}
       <div className="customer-cart-layout">
       <section>
@@ -754,11 +878,11 @@ export default function Cart() {
                   <Receipt size={20} aria-hidden="true" />
                   <strong style={{ display: "block", fontSize: ".85rem" }}>{si ? "ගෙවීම් රිසිට්පත" : "Payment slip"}</strong>
                 </button>
-                <div role="note" aria-label={si ? "මාර්ගගත ගෙවීම ළඟදීම ලබාගත හැක" : "Online payment coming soon"} className="checkout-method" style={{ display: "grid", gridTemplateColumns: "24px 1fr", gridTemplateRows: "auto auto", alignContent: "center", columnGap: 9, rowGap: 4, color: "#7B806E", background: "#F3F2EA", border: "1px dashed rgba(45,80,22,.2)", cursor: "default", boxShadow: "none" }}>
+                <button type="button" aria-pressed={checkoutPaymentMethod === "Online payment"} aria-label={si ? "SriPay හරහා මාර්ගගතව ගෙවන්න" : "Pay online with SriPay"} disabled={!canPayOnline || checkoutSubmitting} onClick={() => { setPaymentMethod("Online payment"); setCheckoutError(""); }} className={`checkout-method${checkoutPaymentMethod === "Online payment" ? " selected" : ""}`} style={{ display: "grid", gridTemplateColumns: "24px 1fr", gridTemplateRows: "auto auto", alignContent: "center", columnGap: 9, rowGap: 4, opacity: canPayOnline ? undefined : .52 }}>
                   <CreditCard size={20} aria-hidden="true" style={{ gridRow: "1 / span 2", alignSelf: "center" }} />
                   <strong style={{ display: "block", fontSize: ".85rem" }}>{si ? "මාර්ගගත ගෙවීම" : "Online payment"}</strong>
-                  <small style={{ color: "#8B5E3C", fontSize: ".7rem", fontWeight: 700 }}>{si ? "ළඟදීම ලබාගත හැක" : "Available soon"}</small>
-                </div>
+                  <small style={{ color: "#526746", fontSize: ".7rem", fontWeight: 700 }}>{si ? "SriPay ආරක්ෂිත ගෙවීම" : "Secure checkout with SriPay"}</small>
+                </button>
               </div>
               {checkoutPaymentMethod === "Payment slip" && !paymentSlipOpen && paymentSlip && paymentSlipPreviewUrl && <div aria-label={`${si ? "රිසිට්පතේ පෙරදසුන" : "Preview of"} ${paymentSlip.name}`} style={{ display: "grid", gap: 8, minWidth: 0, maxWidth: "100%", boxSizing: "border-box", overflow: "hidden", marginTop: 13, padding: 10, border: "1px solid rgba(45,80,22,.14)", borderRadius: 13, background: "rgba(255,254,250,.8)" }}>
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, minWidth: 0 }}><strong title={paymentSlip.name} style={{ flex: 1, minWidth: 0, overflow: "hidden", color: "#405235", fontSize: ".76rem", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{paymentSlip.name}</strong><button type="button" onClick={() => setPaymentSlipOpen(true)} style={{ flexShrink: 0, padding: "5px 9px", border: "1px solid rgba(45,80,22,.18)", borderRadius: 8, color: "#31551F", background: "#FFFEFA", fontSize: ".72rem", fontWeight: 700, cursor: "pointer" }}>{si ? "වෙනස් කරන්න" : "Change"}</button></div>
