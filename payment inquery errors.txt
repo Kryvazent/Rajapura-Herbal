@@ -1,0 +1,106 @@
+HTTP Result Codes
+
+HTTP Status	Result Code	Cause & Recovery
+401	MISSING_API_HEADERS	
+Client ID, signature, or timestamp is missing.
+
+Send clientId, x-signature, and x-timestamp.
+
+Retry guidance: Correct the cause before sending another request.
+401	INVALID_TIMESTAMP	
+Timestamp is invalid or outside the two-minute window.
+
+Synchronize your server clock and generate a fresh timestamp and signature.
+
+Retry guidance: Correct the cause before sending another request.
+401	INVALID_CLIENT_ID	
+The client ID does not identify an application.
+
+Use the client ID from this application’s Keys page.
+
+Retry guidance: Correct the cause before sending another request.
+401	MISSING_PUBLIC_KEY	
+The application has no developer verification key.
+
+Check the configured developer key pair.
+
+Retry guidance: Correct the cause before sending another request.
+401	INVALID_SIGNATURE	
+The signature does not match the transmitted request.
+
+Check the signing key, uppercase method, encoded path, timestamp, and exact body text.
+
+Retry guidance: Correct the cause before sending another request.
+403	API_NOT_ENABLED	
+This product is not enabled for the application.
+
+Enable the required product in your application.
+
+Retry guidance: Correct the cause before sending another request.
+500	API_AUTH_CHECK_FAILED	
+SriPay could not process application authentication.
+
+Contact SriPay if the failure persists.
+
+Retry guidance: Correct the cause before sending another request.
+400	INVALID_ENVIRONMENT_TYPE	
+The environment is not supported.
+
+Use sandbox or prod.
+
+Retry guidance: Correct the cause before sending another request.
+400	INVALID_SESSION_ID	
+The session ID is not in the generated format.
+
+Use the original cs_ ID with 16 URL-safe characters after the prefix.
+
+Retry guidance: Correct the cause before sending another request.
+404	SESSION_NOT_FOUND	
+No session matches this application, merchant, outlet and environment.
+
+Check the session ID and originating application and environment.
+
+Retry guidance: Correct the cause before sending another request.
+
+403	APPLICATION_INACTIVE	
+The application is inactive.
+
+Use an active application.
+
+Retry guidance: Correct the cause before sending another request.
+403	ENVIRONMENT_MISMATCH	
+The requested or saved environment differs from the approved product environment.
+
+Use the approved environment; reconcile existing attempts before replacing a session.
+
+Retry guidance: Correct the cause before sending another request.
+503	CHECKOUT_SESSION_INQUIRY_UNAVAILABLE	
+Session storage is unavailable or the operation outcome is uncertain.
+
+Call payment inquiry before assuming closure failed.
+
+Retry guidance: Inquiry and close requests can be retried safely with backoff.
+400	INVALID_INQUIRY_REQUEST	
+The body is not an empty JSON object.
+
+Send {} as the body.
+
+Retry guidance: Correct the cause before sending another request.
+429	Rate limit	
+Requests exceeded the shared 150-per-IP-per-minute limit.
+
+Inspect rate-limit/reset headers. The response can be plain text.
+
+Retry guidance: Wait and use backoff.
+403	SANDBOX_NOT_AVAILABLE	
+Only Alipay+ has a sandbox. This API uses the real network.
+
+Use prod in the URL, after production approval.
+
+Retry guidance: Correct the cause before sending another request.
+403	PRODUCT_NOT_APPROVED	
+The product is not approved for production yet.
+
+Request production approval in the Developer Console and wait for the approval email.
+
+Retry guidance: Correct the cause before sending another request.

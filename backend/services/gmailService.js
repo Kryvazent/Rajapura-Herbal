@@ -63,6 +63,7 @@ const getOrderEmailContent = (order, customer, contactNumber, role) => {
     `Address: ${order.address}`,
     `Country: ${order.country}`,
     `Payment method: ${order.paymentMethod}`,
+    `Payment status: ${order.paymentStatus}`,
     ...(order.paymentSlipUrl ? [`Payment slip: ${order.paymentSlipUrl}`] : []),
     ...(order.additionalNote ? [`Additional note: ${order.additionalNote}`] : []),
     "",
@@ -103,6 +104,7 @@ const getOrderEmailContent = (order, customer, contactNumber, role) => {
             <tr><td style="padding:5px 16px;color:#766f62;font-size:12px;">Contact</td><td align="right" style="padding:5px 16px;color:#29451c;font-size:13px;">${escapeHtml(contactNumber)}</td></tr>
             <tr><td style="padding:5px 16px;color:#766f62;font-size:12px;vertical-align:top;">Address</td><td align="right" style="padding:5px 16px 8px;color:#29451c;font-size:13px;line-height:1.5;">${escapeHtml(order.address)}<br>${escapeHtml(order.country)}</td></tr>
             <tr><td style="padding:8px 16px 16px;color:#766f62;font-size:12px;">Payment method</td><td align="right" style="padding:8px 16px 16px;color:#29451c;font-size:13px;font-weight:bold;">${escapeHtml(order.paymentMethod)}</td></tr>
+            <tr><td style="padding:0 16px 16px;color:#766f62;font-size:12px;">Payment status</td><td align="right" style="padding:0 16px 16px;color:#29451c;font-size:13px;font-weight:bold;">${escapeHtml(order.paymentStatus)}</td></tr>
           </table>
           ${slipUrl ? `<p style="margin:15px 0 0;"><a href="${escapeHtml(slipUrl)}" style="display:inline-block;padding:10px 16px;border-radius:22px;background:#31551f;color:#fffdf5;font-size:13px;font-weight:bold;text-decoration:none;">View payment slip</a></p>` : ""}
           ${order.additionalNote ? `<div style="margin-top:15px;padding:13px 15px;border-left:3px solid #d4a017;background:#fbf8ef;color:#625b4f;font-size:13px;line-height:1.6;"><strong style="color:#31551f;">Additional note</strong><br>${escapeHtml(order.additionalNote)}</div>` : ""}
@@ -228,36 +230,39 @@ const sendGmailMessage = async ({ user, appPassword, fromName, to, subject, plai
   }
 };
 
-export async function sendOrderNotifications(order, customer, contactNumber) {
+export async function sendOrderNotifications(order, customer, contactNumber, onlyRoles) {
   const user = process.env.GMAIL_USER?.trim();
   const appPassword = process.env.GMAIL_APP_PASSWORD?.replace(/\s/g, "");
   const fromName = process.env.GMAIL_FROM_NAME?.trim() || "Rajapura Herbal";
   const storeEmail = process.env.ORDER_NOTIFICATION_EMAIL?.trim();
-  if (!user || !appPassword || !storeEmail) {
-    return {
-      sent: [],
-      failures: [{ recipient: "configuration", reason: "Set GMAIL_USER, GMAIL_APP_PASSWORD, and ORDER_NOTIFICATION_EMAIL." }],
-    };
+  const requestedRoles = Array.isArray(onlyRoles) ? new Set(onlyRoles) : new Set(["customer", "store"]);
+  const roles = [...requestedRoles];
+  if (!user || !appPassword) {
+    return { sent: [], failures: roles.map((role) => ({ role, reason: "Gmail sender configuration is missing." })) };
   }
-
   const orderCode = order._id.toString().slice(-7).toUpperCase();
-  const recipients = new Map([
-    [customer.email.toLowerCase(), { role: "customer", email: customer.email, subject: `Rajapura order #${orderCode} received` }],
-    [storeEmail.toLowerCase(), { role: "store", email: storeEmail, subject: `New Rajapura order #${orderCode}` }],
-  ]);
-  const results = await Promise.all([...recipients.entries()].map(async ([email, recipient]) => {
+  const recipients = [
+    { role: "customer", email: customer?.email?.trim(), subject: `Rajapura order #${orderCode} received` },
+    { role: "store", email: storeEmail, subject: `New Rajapura order #${orderCode}` },
+  ];
+  const selectedRecipients = recipients.filter((recipient) => requestedRoles.has(recipient.role));
+  const failures = selectedRecipients
+    .filter((recipient) => !recipient.email)
+    .map((recipient) => ({ role: recipient.role, reason: `${recipient.role === "customer" ? "Customer" : "Company"} email is not configured.` }));
+  const configuredRecipients = selectedRecipients.filter((recipient) => recipient.email);
+  const results = await Promise.all(configuredRecipients.map(async (recipient) => {
     try {
       const content = getOrderEmailContent(order, customer, contactNumber, recipient.role);
       await sendGmailMessage({ user, appPassword, fromName, to: recipient.email, subject: recipient.subject, ...content });
-      return { role: recipient.role, email, success: true };
+      return { role: recipient.role, email: recipient.email.toLowerCase(), success: true };
     } catch (error) {
-      return { role: recipient.role, email, success: false, reason: error.message };
+      return { role: recipient.role, email: recipient.email.toLowerCase(), success: false, reason: error.message };
     }
   }));
 
   return {
     sent: results.filter((result) => result.success).map(({ role }) => role),
-    failures: results.filter((result) => !result.success),
+    failures: [...failures, ...results.filter((result) => !result.success)],
   };
 }
 

@@ -185,6 +185,7 @@ export default function Profile() {
       </nav>
       <div style={{ width: "min(100%, 1120px)", margin: "0 auto", padding: "clamp(22px, 4vw, 42px)" }}>
         <div style={{ marginBottom: 25 }}><p style={{ margin: "0 0 5px", color: "#8B5E3C", fontSize: ".7rem", fontWeight: 700, letterSpacing: ".14em" }}>{si ? "පාරිභෝගික ගිණුම" : "CUSTOMER ACCOUNT"}</p><h1 style={{ margin: 0, fontFamily: "'Playfair Display',serif", color: "#244516", fontSize: "clamp(1.8rem, 4vw, 2.35rem)", fontWeight: 500 }}>{pageTitle}</h1></div>
+        {typeof location.state?.paymentMessage === "string" && <p role="status" aria-live="polite" style={{ margin: "0 0 18px", padding: "14px 16px", border: "1px solid rgba(45,80,22,.16)", borderRadius: 12, color: "#31551F", background: "#F1F5E9", lineHeight: 1.55 }}>{location.state.paymentMessage}</p>}
         {error && <p role="alert" style={{ padding: 13, borderRadius: 10, color: "#9D3029", background: "#FBEDEA" }}>{si ? "ඔබගේ පැතිකඩ පූරණය කළ නොහැක. නැවත උත්සාහ කරන්න." : error}</p>}
 
         {activePage === "profile" && <section style={cardStyle}>

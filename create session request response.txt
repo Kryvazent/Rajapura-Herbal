@@ -1,0 +1,40 @@
+HTTP 201 · Illustrative success response.json
+
+{
+  "success": true,
+  "message": "Checkout session created successfully.",
+  "sessionId": "cs_<session-id>",
+  "token": "<session-token>",
+  "checkoutUrl": "https://checkout.sripay.lk/onelink/cs_<session-id>?token=<session-token>",
+  "environmentType": "prod",
+  "engine": "onelink",
+  "expiresAt": "2026-10-01T07:30:00.000Z",
+  "expiresInSeconds": 3600,
+  "availableMethods": [
+    {
+      "code": "visa_master",
+      "displayName": "Visa/Mastercard"
+    },
+    {
+      "code": "pay_by_bank",
+      "displayName": "Pay by Bank"
+    }
+  ],
+  "merchantOrderReference": "INV-42"
+}
+
+Provider-defined values can vary. Confirm complete fields and state names for the selected product.
+
+Local error response.json
+{
+  "success": false,
+  "result": {
+    "resultCode": "INVALID_REQUEST_BODY",
+    "resultMessage": "Correct the cause described by the API",
+    "resultStatus": "F"
+  }
+}
+
+
+Inspect HTTP status and Content-Type
+Local errors, provider errors, plain-text rate limits and binary images can have different shapes. Payment creation or redirects require authoritative result verification.

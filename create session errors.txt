@@ -1,0 +1,148 @@
+HTTP Status	Result Code	Cause & Recovery
+400	INVALID_REQUEST_BODY	
+A required field is missing or a supplied value is invalid.
+
+Correct the field named in resultMessage. The API reports its first validation failure.
+
+Retry guidance: Correct the cause before sending another request.
+401	MISSING_API_HEADERS	
+Client ID, signature, or timestamp is missing.
+
+Send clientId, x-signature, and x-timestamp.
+
+Retry guidance: Correct the cause before sending another request.
+401	INVALID_TIMESTAMP	
+Timestamp is invalid or outside the two-minute window.
+
+Synchronize your server clock and generate a fresh timestamp and signature.
+
+Retry guidance: Correct the cause before sending another request.
+401	INVALID_CLIENT_ID	
+The client ID does not identify an application.
+
+Use the client ID from this application’s Keys page.
+
+Retry guidance: Correct the cause before sending another request.
+401	MISSING_PUBLIC_KEY	
+The application has no developer verification key.
+
+Check the configured developer key pair.
+
+Retry guidance: Correct the cause before sending another request.
+401	INVALID_SIGNATURE	
+The signature does not match the transmitted request.
+
+Check the signing key, uppercase method, encoded path, timestamp, and exact body text.
+
+Retry guidance: Correct the cause before sending another request.
+403	API_NOT_ENABLED	
+This product is not enabled for the application.
+
+Enable the required product in your application.
+
+Retry guidance: Correct the cause before sending another request.
+500	API_AUTH_CHECK_FAILED	
+SriPay could not process application authentication.
+
+Contact SriPay if the failure persists.
+
+Retry guidance: Correct the cause before sending another request.
+400	INVALID_ENVIRONMENT_TYPE	
+The environment is not supported.
+
+Use sandbox or prod.
+
+Retry guidance: Correct the cause before sending another request.
+400	MISSING_CLIENT_ID	
+The handler could not resolve the client ID.
+
+Supply clientId. Shared request authentication normally detects this earlier.
+
+Retry guidance: Correct the cause before sending another request.
+
+
+404	APPLICATION_NOT_FOUND	
+The application lookup failed.
+
+Check the application client ID and configuration.
+
+Retry guidance: Correct the cause before sending another request.
+400	MISSING_MERCHANT_DETAILS	
+Merchant or store/outlet details are unavailable.
+
+Configure the merchant and outlet assigned to this integration.
+
+Retry guidance: Correct the cause before sending another request.
+403	APPLICATION_INACTIVE	
+The application is inactive.
+
+Use an active application.
+
+Retry guidance: Correct the cause before sending another request.
+403	ENVIRONMENT_MISMATCH	
+The requested or saved environment differs from the approved product environment.
+
+Use the approved environment; reconcile existing attempts before replacing a session.
+
+Retry guidance: Correct the cause before sending another request.
+409	NO_PAYMENT_METHODS_AVAILABLE	
+The outlet has no active online payment methods.
+
+Activate at least one supported online method for the outlet.
+
+Retry guidance: Correct the cause before sending another request.
+502	CHECKOUT_SESSION_CREATE_FAILED	
+The downstream service request failed.
+
+Inspect the response and reconcile the payment using inquiry, result, or a verified webhook.
+
+Retry guidance: Do not repeat create, pay, or cancel until the previous outcome is known.
+409	OUTLET_NOT_ACTIVE	
+Prod (one-link): the outlet is not active.
+
+Use an active outlet.
+
+Retry guidance: Correct the cause before sending another request.
+409	MERCHANT_NOT_FOUND	
+Prod (one-link): the outlet's merchant could not be found.
+
+Contact SriPay to check the outlet configuration.
+
+Retry guidance: Correct the cause before sending another request.
+409	MERCHANT_NOT_ACTIVE	
+Prod (one-link): the outlet's merchant is not active.
+
+Contact SriPay to reactivate the merchant.
+
+Retry guidance: Correct the cause before sending another request.
+400	CURRENCY_MISMATCH	
+Prod (one-link): the currency is not the outlet's QR currency.
+
+Use the outlet's currency.
+
+Retry guidance: Correct the cause before sending another request.
+
+429	Rate limit	
+Requests exceeded the shared 150-per-IP-per-minute limit.
+
+Inspect rate-limit/reset headers. The response can be plain text.
+
+Retry guidance: Wait and use backoff.
+Provider	UPSTREAM_<status>	
+The provider returned an HTTP error.
+
+Inspect the provider payload and verify the transaction state.
+
+Retry guidance: Reconcile uncertain transaction outcomes before retrying.
+403	SANDBOX_NOT_AVAILABLE	
+Only Alipay+ has a sandbox. This API uses the real network.
+
+Use prod in the URL, after production approval.
+
+Retry guidance: Correct the cause before sending another request.
+403	PRODUCT_NOT_APPROVED	
+The product is not approved for production yet.
+
+Request production approval in the Developer Console and wait for the approval email.
+
+Retry guidance: Correct the cause before sending another request.
