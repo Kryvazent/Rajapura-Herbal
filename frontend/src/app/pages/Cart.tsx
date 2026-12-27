@@ -10,23 +10,6 @@ import { useLanguage } from "../i18n/LanguageContext";
 import type { Language } from "../i18n/LanguageContext";
 
 type Item = { product: Product; qty: number };
-type PaymentInquiryResult = {
-  paymentStatus: string;
-  sessionState?: string;
-  paymentMethod?: string;
-  paymentReference?: string;
-  attempts?: { paymentMethod?: string; paymentReference?: string; status?: string }[];
-  amount?: string;
-  currency?: string;
-  canProceed?: boolean;
-  orderCreated?: boolean;
-  orderProcessing?: boolean;
-  orderId?: string;
-  emailNotifications?: { customerSent?: boolean; companySent?: boolean; pending?: string[] } | null;
-  message?: string;
-  close?: { status?: string; reasonCode?: string; reason?: string } | null;
-  inquiry?: { throttled?: boolean; retryAfterSeconds?: number; checks?: { result?: string; providerStatus?: string }[] } | null;
-};
 const isSriLankanPhone = (value: string) => {
   const phone = value.trim().replace(/[\s().-]/g, "");
   return /^(?:\+94|0094)7\d{8}$/.test(phone) || /^07\d{8}$/.test(phone);
@@ -360,7 +343,7 @@ export default function Cart() {
     setCheckoutError("");
     setPaymentSlipUploadComplete(false);
     setIsFinalizingPaymentSlipUpload(false);
-    setOrderProgress(si ? (checkoutPaymentMethod === "Payment slip" ? "ඔබගේ ඇණවුම සූදානම් කරමින්…" : "මාර්ගගත ගෙවීම සූදානම් කරමින්…") : (checkoutPaymentMethod === "Payment slip" ? "Preparing your order…" : "Starting online payment…"));
+    setOrderProgress(si ? (checkoutPaymentMethod === "Payment slip" ? "ඔබගේ ඇණවුම සූදානම් කරමින්…" : "ඔබගේ ඇණවුම යවමින්…") : (checkoutPaymentMethod === "Payment slip" ? "Preparing your order…" : "Submitting your order…"));
     let checkoutStage = "prepare order";
     try {
       let paymentSlipUrl = "";
