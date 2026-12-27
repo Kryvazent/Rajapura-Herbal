@@ -438,7 +438,17 @@ export default function Cart() {
         cause: error?.cause?.message ?? error?.cause,
       });
       if (checkoutPaymentMethod === "Online payment") {
-        setCheckoutError(error.response?.data?.message ?? getOrderErrorMessage(error));
+        const responseData = error.response?.data;
+        const existingSessionId = responseData?.sessionId;
+        const reference = responseData?.merchantOrderReference;
+        if (typeof existingSessionId === "string" && existingSessionId) {
+          window.sessionStorage.setItem("rajapuraSriPaySessionId", existingSessionId);
+          setCheckoutOpen(false);
+          void runPaymentInquiry(existingSessionId);
+        } else {
+          const serverMessage = responseData?.message ?? getOrderErrorMessage(error);
+          setCheckoutError(`${serverMessage}${reference && !serverMessage.includes(reference) ? ` Reference: ${reference}.` : ""}`);
+        }
       } else {
         setCheckoutOpen(false);
         setOrderResult({
