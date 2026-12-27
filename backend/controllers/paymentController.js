@@ -111,11 +111,13 @@ export const createSriPaySession = async (req, res) => {
         },
         { creationStatus: "created", providerPaymentStatus: "succeeded", order: null },
       ],
-    }).sort({ createdAt: -1 }).select("merchantOrderReference creationStatus");
+    }).sort({ createdAt: -1 }).select("merchantOrderReference creationStatus sessionId sessionState providerPaymentStatus");
     if (unresolvedSession) {
       return res.status(409).json({
         success: false,
         message: `An earlier payment session is still active or unconfirmed (${unresolvedSession.merchantOrderReference}). Check or close that session before starting another payment.`,
+        merchantOrderReference: unresolvedSession.merchantOrderReference,
+        ...(unresolvedSession.sessionId && { sessionId: unresolvedSession.sessionId }),
       });
     }
 
@@ -215,9 +217,29 @@ export const createSriPaySession = async (req, res) => {
     });
   } catch (error) {
     if (error?.code === 11000) {
+      const existingSession = await PaymentSession.findOne({ checkoutLockCustomer: req.session.userId })
+        .sort({ createdAt: -1 })
+        .select("merchantOrderReference sessionId sessionState providerPaymentStatus creationStatus");
+      if (existingSession?.creationStatus === "failed") {
+        await PaymentSession.updateOne(
+          { _id: existingSession._id, creationStatus: "failed" },
+          { $unset: { checkoutLockCustomer: 1 } },
+        );
+        return res.status(409).json({
+          success: false,
+          message: `The previous checkout failed before SriPay created a session (${existingSession.merchantOrderReference}). It is safe to correct the server configuration and try again.`,
+          merchantOrderReference: existingSession.merchantOrderReference,
+        });
+      }
       return res.status(409).json({
         success: false,
-        message: "Another online checkout is already being prepared or is still active. Check the existing payment session before retrying.",
+        message: existingSession
+          ? `An earlier checkout is still being prepared or needs reconciliation (${existingSession.merchantOrderReference}). Check its status before starting another payment.`
+          : "Another online checkout is already being prepared or is still active. Check the existing payment session before retrying.",
+        ...(existingSession && {
+          merchantOrderReference: existingSession.merchantOrderReference,
+          ...(existingSession.sessionId && { sessionId: existingSession.sessionId }),
+        }),
       });
     }
     console.error("SriPay checkout session creation failed:", {

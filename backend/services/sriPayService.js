@@ -1,11 +1,34 @@
 import { createPrivateKey, sign, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { isAbsolute, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const backendDirectory = fileURLToPath(new URL("../", import.meta.url));
 
 const createSigningKey = () => {
   const inlineKey = process.env.SRIPAY_DEVELOPER_PRIVATE_KEY?.trim();
   const keyFile = process.env.SRIPAY_DEVELOPER_PRIVATE_KEY_FILE?.trim();
-  if (inlineKey) return createPrivateKey(inlineKey.replace(/\\n/g, "\n"));
-  if (keyFile) return createPrivateKey(readFileSync(keyFile, "utf8"));
+  if (inlineKey) {
+    try {
+      return createPrivateKey(inlineKey.replace(/\\n/g, "\n"));
+    } catch (cause) {
+      throw new Error("SriPay inline private key is invalid", { cause });
+    }
+  }
+  if (keyFile) {
+    const resolvedKeyFile = isAbsolute(keyFile) ? keyFile : resolve(backendDirectory, keyFile);
+    let keyContents;
+    try {
+      keyContents = readFileSync(resolvedKeyFile, "utf8");
+    } catch (cause) {
+      throw new Error("SriPay private key file could not be read. Add it to the backend host or configure SRIPAY_DEVELOPER_PRIVATE_KEY as a deployment secret.", { cause });
+    }
+    try {
+      return createPrivateKey(keyContents);
+    } catch (cause) {
+      throw new Error("SriPay private key file is not a valid PEM private key", { cause });
+    }
+  }
   throw new Error("SriPay developer private key is not configured");
 };
 
