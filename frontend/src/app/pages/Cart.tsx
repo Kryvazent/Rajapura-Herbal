@@ -333,7 +333,12 @@ export default function Cart() {
         if (typeof sessionResponse.data?.data?.sessionId === "string") {
           window.sessionStorage.setItem("rajapuraSriPaySessionId", sessionResponse.data.data.sessionId);
         }
-        setOrderProgress(si ? "SriPay ගෙවීම් පිටුවට යොමු වෙමින්…" : "Redirecting to secure SriPay payment…");
+        const previousPaymentMayComplete = sessionResponse.data?.data?.previousSessionMayStillComplete === true;
+        setOrderProgress(previousPaymentMayComplete
+          ? si
+            ? "පෙර ගෙවීම් සැසිය තවමත් සාර්ථක විය හැක. මෙම ගෙවීම වෙනම සැසියක් භාවිත කරයි; ගෙවීම් දෙකම සාර්ථක විය හැක."
+            : "Your previous payment session may still complete. This is a separate session; both payments could complete."
+          : si ? "SriPay ගෙවීම් පිටුවට යොමු වෙමින්…" : "Redirecting to secure SriPay payment…");
         await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()));
         window.location.assign(checkoutUrl);
         redirectingToSriPay = true;

@@ -146,8 +146,10 @@ export const createSriPaySession = async (req, res) => {
       contactNumber: contactNumber.trim(),
       additionalNote: additionalNote.trim(),
     };
+    let previousSessionMayStillComplete = false;
     const unresolvedSession = await PaymentSession.findOne({
       customer: customer._id,
+      supersededAt: null,
       $or: [
         { creationStatus: { $in: ["creating", "uncertain"] } },
         {
@@ -159,7 +161,7 @@ export const createSriPaySession = async (req, res) => {
       ],
     }).sort({ createdAt: -1 });
     if (unresolvedSession) {
-      let existingSessionRetired = false;
+      let existingSessionCleared = false;
       if (isSameReusableSriPayCheckout(unresolvedSession, { products, amount, currency, delivery })) {
         return res.status(200).json({
           success: true,
@@ -198,17 +200,32 @@ export const createSriPaySession = async (req, res) => {
         }
 
         if (!["removed_terminal_session", "closed_and_removed"].includes(retirement?.result)) {
-          return res.status(409).json({
-            success: false,
-            message: `The earlier checkout (${unresolvedSession.merchantOrderReference}) has different order details. SriPay has not confirmed it is unpaid, so it cannot be replaced safely yet. Check that payment before starting another checkout.`,
-            merchantOrderReference: unresolvedSession.merchantOrderReference,
-            sessionId: unresolvedSession.sessionId,
+          const superseded = await PaymentSession.updateOne({
+            _id: unresolvedSession._id,
+            customer: customer._id,
+            checkoutLockCustomer: customer._id,
+            creationStatus: "created",
+            sessionState: { $nin: ["closed", "expired"] },
+            providerPaymentStatus: { $nin: ["failed", "expired", "succeeded"] },
+            supersededAt: null,
+          }, {
+            $unset: { checkoutLockCustomer: 1 },
+            $set: { supersededAt: new Date() },
           });
+          if (superseded.modifiedCount !== 1) {
+            return res.status(409).json({
+              success: false,
+              message: `The earlier checkout (${unresolvedSession.merchantOrderReference}) changed while it was being checked. Check its payment status before starting another checkout.`,
+              merchantOrderReference: unresolvedSession.merchantOrderReference,
+              sessionId: unresolvedSession.sessionId,
+            });
+          }
+          previousSessionMayStillComplete = true;
         }
-        existingSessionRetired = true;
+        existingSessionCleared = true;
       }
 
-      if (!existingSessionRetired) {
+      if (!existingSessionCleared) {
         const expiryMinutes = getSriPaySessionExpiryMinutes();
         const removalTime = new Date(unresolvedSession.createdAt.getTime() + expiryMinutes * 60_000);
         const minutesRemaining = Math.max(0, Math.ceil((removalTime.getTime() - Date.now()) / 60_000));
@@ -312,6 +329,7 @@ export const createSriPaySession = async (req, res) => {
         amount,
         currency,
         expiresAt: result.expiresAt,
+        previousSessionMayStillComplete,
       },
     });
   } catch (error) {
