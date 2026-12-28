@@ -596,7 +596,7 @@ export default function Home() {
         </div>
 
 
-        {loading && <LoadingSkeleton kind="products" label="Loading featured products" style={{ padding: "8px 0 24px" }} />}
+        {loading && <LoadingSkeleton kind="products" label={language === "si" ? "විශේෂිත නිෂ්පාදන පූරණය වෙමින්" : "Loading featured products"} style={{ padding: "8px 0 24px" }} />}
 
 
         {!loading && products.length === 0 && (

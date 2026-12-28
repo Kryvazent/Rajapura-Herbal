@@ -458,13 +458,13 @@ export default function Cart() {
   if (country === null)
     return (
       <main style={{ minHeight: 460, display: "grid", alignContent: "center", padding: "44px 20px", background: "radial-gradient(ellipse at 50% 10%, rgba(139,195,74,.11), transparent 55%)" }}>
-        <LoadingSkeleton kind="cart" label="Loading cart" style={{ maxWidth: 1040, margin: "0 auto" }} />
+        <LoadingSkeleton kind="cart" label={si ? "කරතතය පූරණය වෙමින්" : "Loading cart"} style={{ maxWidth: 1040, margin: "0 auto" }} />
       </main>
     );
   if (!authChecked)
     return (
       <main style={{ minHeight: 460, display: "grid", alignContent: "center", padding: "44px 20px", background: "radial-gradient(ellipse at 50% 10%, rgba(139,195,74,.11), transparent 55%)" }}>
-        <LoadingSkeleton kind="cart" label="Loading saved cart" style={{ maxWidth: 1040, margin: "0 auto" }} />
+        <LoadingSkeleton kind="cart" label={si ? "සුරකින ලද කරතතය පූරණය වෙමින්" : "Loading saved cart"} style={{ maxWidth: 1040, margin: "0 auto" }} />
       </main>
     );
   if (!signedIn)
@@ -759,7 +759,7 @@ export default function Cart() {
               </span>
             </div>
           </header>
-      {checkoutLoading ? <LoadingSkeleton kind="page" label="Loading saved delivery details" style={{ minHeight: 300, padding: 28 }} /> : checkoutMessage ? <div style={{ minHeight: 330, display: "grid", placeItems: "center", padding: 28, textAlign: "center" }}><div><span style={{ width: 64, height: 64, margin: "0 auto 16px", display: "grid", placeItems: "center", borderRadius: "50%", color: "#31551F", background: "#E4ECD9" }}><CheckCircle2 size={34} /></span><h3 style={{ margin: "0 0 8px", fontFamily: "'Playfair Display',serif", fontSize: "1.55rem" }}>Order received</h3><p style={{ maxWidth: 420, margin: "0 auto", color: "#71695E", lineHeight: 1.65 }}>{checkoutMessage}</p><button type="button" onClick={() => setCheckoutOpen(false)} style={{ marginTop: 22, padding: "11px 28px", border: 0, borderRadius: 30, color: "#FAF6EE", background: "#2D5016", fontWeight: 700, cursor: "pointer" }}>Done</button></div></div> : <form onSubmit={submitOrder} className={`checkout-layout${checkoutStep === "payment" ? " mobile-payment-step" : ""}`}>
+      {checkoutLoading ? <LoadingSkeleton kind="page" label={si ? "සුරකින ලද බෙදාහැරීමේ විස්තර පූරණය වෙමින්" : "Loading saved delivery details"} style={{ minHeight: 300, padding: 28 }} /> : checkoutMessage ? <div style={{ minHeight: 330, display: "grid", placeItems: "center", padding: 28, textAlign: "center" }}><div><span style={{ width: 64, height: 64, margin: "0 auto 16px", display: "grid", placeItems: "center", borderRadius: "50%", color: "#31551F", background: "#E4ECD9" }}><CheckCircle2 size={34} /></span><h3 style={{ margin: "0 0 8px", fontFamily: "'Playfair Display',serif", fontSize: "1.55rem" }}>Order received</h3><p style={{ maxWidth: 420, margin: "0 auto", color: "#71695E", lineHeight: 1.65 }}>{checkoutMessage}</p><button type="button" onClick={() => setCheckoutOpen(false)} style={{ marginTop: 22, padding: "11px 28px", border: 0, borderRadius: 30, color: "#FAF6EE", background: "#2D5016", fontWeight: 700, cursor: "pointer" }}>Done</button></div></div> : <form onSubmit={submitOrder} className={`checkout-layout${checkoutStep === "payment" ? " mobile-payment-step" : ""}`}>
             <div className="checkout-pane checkout-delivery">
               <div style={{ display: "flex", alignItems: "center", gap: 11, marginBottom: 22 }}><span style={{ width: 36, height: 36, display: "grid", placeItems: "center", borderRadius: 12, color: "#31551F", background: "#E8EDD9" }}><ShoppingBag size={18} /></span><div><h3 style={{ margin: 0, fontSize: ".98rem", fontWeight: 800 }}>{si ? "බෙදාහැරීමේ විස්තර" : "Delivery details"}</h3><span style={{ color: "#847A68", fontSize: ".76rem" }}>{si ? "ඔබගේ ඇණවුම යැවිය යුත්තේ කොතැනටද?" : "Where should we send your order?"}</span></div></div>
               <div className="checkout-fields">

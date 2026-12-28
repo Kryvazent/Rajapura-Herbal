@@ -33,7 +33,7 @@ function TableRows() {
 
 export function LoadingSkeleton({ kind = "page", label = "Loading content", style }: { kind?: SkeletonKind; label?: string; style?: CSSProperties }) {
   return <div role="status" aria-label={label} style={{ width: "100%", boxSizing: "border-box", ...style }}>
-    <span className="rh-sr-only">{label}</span>
+    <span style={{ display: "block", marginBottom: 12, color: "#68775B", fontSize: ".8rem", fontWeight: 600, textAlign: "center" }}>{label}</span>
     {kind === "products" || kind === "cards" ? <ProductCards /> : kind === "table" ? <TableRows /> : kind === "admin" ? <div style={{ display: "grid", gridTemplateColumns: "minmax(180px,240px) minmax(0,1fr)", gap: 26, width: "100%" }}>
       <div style={{ display: "grid", alignContent: "start", gap: 12, padding: 18, border: "1px solid rgba(45,80,22,.1)", borderRadius: 16, background: "#FFFEFA" }}>
         <SkeletonBlock style={{ width: "64%", height: 22, marginBottom: 12 }} />

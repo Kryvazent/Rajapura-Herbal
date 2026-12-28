@@ -4,6 +4,7 @@ import { Link, Navigate, useNavigate } from "react-router";
 import axios from "axios";
 import { Eye, EyeOff } from "lucide-react";
 import { LoadingSkeleton } from "../components/LoadingSkeleton";
+import { useLanguage } from "../i18n/LanguageContext";
 
 const api = API_BASE_URL;
 
@@ -32,6 +33,8 @@ function AccountMark() {
 
 export default function Account() {
   const navigate = useNavigate();
+  const { language } = useLanguage();
+  const si = language === "si";
   const [registering, setRegistering] = useState(false);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -153,7 +156,7 @@ export default function Account() {
 
   if (!locationChecked) {
     return <main style={{ minHeight: 520, display: "grid", alignContent: "center", padding: "32px 20px", background: "radial-gradient(ellipse at 50% 0%, rgba(139,195,74,.09), transparent 52%)" }}>
-      <LoadingSkeleton kind="profile" label="Loading account" style={{ width: "min(100%, 760px)", margin: "0 auto" }} />
+      <LoadingSkeleton kind="profile" label={si ? "ගිණුම පූරණය වෙමින්" : "Loading account"} style={{ width: "min(100%, 760px)", margin: "0 auto" }} />
     </main>;
   }
 
