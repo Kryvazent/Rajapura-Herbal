@@ -6,6 +6,7 @@ import { Service } from "../interfaces/serviceInterface";
 import "./css/Services.css";
 import { localized, useLanguage } from "../i18n/LanguageContext";
 import { servicesCopy } from "../i18n/translations/services";
+import { LoadingSkeleton } from "../components/LoadingSkeleton";
 
 const sampleImages = [
   "https://images.unsplash.com/photo-1600334089648-b0d9d3028eb2?auto=format&fit=crop&w=1200&q=85",
@@ -139,7 +140,7 @@ export default function Services() {
 
     <section className="locations-section" id="wellness-centres">
       <div className="section-heading"><span className="services-kicker">{c.visit}</span><h2>{c.choose}</h2><p>{c.appointment}</p></div>
-      {loading && <div className="services-loader" aria-label={c.loading} />}
+      {loading && <LoadingSkeleton kind="cards" label={c.loading} style={{ padding: "20px 0" }} />}
       {!loading && locations.length === 0 && <div className="services-empty"><Leaf size={42} /><h3>{c.emptyTitle}</h3><p>{c.emptyText}</p></div>}
       {!loading && locations.length > 0 && <div className="location-grid">{locations.map((location, locationIndex) => <article className="location-card" key={location.id}>
         <div className="location-card__image"><img src={location.imageUrl || sampleImages[(locationIndex + 2) % sampleImages.length]} alt={`${localized(location.translations?.area, language, location.area)} ${c.centreAlt}`} /><span>{localized(location.translations?.mapLabel, language, location.mapLabel || `${location.area} centre`)}</span></div>

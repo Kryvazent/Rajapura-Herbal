@@ -1,12 +1,13 @@
 import { API_BASE_URL } from "../lib/api";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { Search, Leaf, ChevronRight, X, Package, CheckCircle2, CircleAlert, ShoppingCart, Share2, Check, LoaderCircle } from "lucide-react";
+import { Search, Leaf, ChevronRight, X, Package, CheckCircle2, CircleAlert, ShoppingCart, Share2, Check } from "lucide-react";
 import { Product } from "../interfaces/productInterface";
 import { localized, localizedList, useLanguage } from "../i18n/LanguageContext";
 import { productsCopy } from "../i18n/translations/products";
 import axios from "axios";
 import { formatUSDPrice } from "../lib/price";
+import { LoadingSkeleton, SkeletonBlock } from "../components/LoadingSkeleton";
 
 const slugifyProductName = (name: string) =>
   name.normalize("NFKD").toLowerCase().replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "product";
@@ -192,7 +193,7 @@ export default function Products() {
 
   return (
     <div style={{ fontFamily: "'Lato', sans-serif" }}>
-      <style>{"@keyframes product-cart-spin{to{transform:rotate(360deg)}}.product-card--sinhala .product-card__footer{align-items:stretch!important;flex-direction:column;gap:8px}.product-card--sinhala .product-card__actions{display:grid!important;grid-template-columns:1fr;gap:8px!important;width:100%;margin:0!important}.product-card--sinhala .product-card__actions>button,.product-card--sinhala .product-card__actions>a{width:100%;min-height:42px;box-sizing:border-box;justify-content:center;white-space:normal;line-height:1.35;text-align:center}.product-card--sinhala .product-card__actions>span{justify-self:start}"}</style>
+      <style>{".product-card--sinhala .product-card__footer{align-items:stretch!important;flex-direction:column;gap:8px}.product-card--sinhala .product-card__actions{display:grid!important;grid-template-columns:1fr;gap:8px!important;width:100%;margin:0!important}.product-card--sinhala .product-card__actions>button,.product-card--sinhala .product-card__actions>a{width:100%;min-height:42px;box-sizing:border-box;justify-content:center;white-space:normal;line-height:1.35;text-align:center}.product-card--sinhala .product-card__actions>span{justify-self:start}"}</style>
       {cartNotice && <div role="status" aria-live="polite" style={{ position: "fixed", right: 22, bottom: 22, zIndex: 120, display: "flex", alignItems: "center", gap: 10, maxWidth: "min(420px, calc(100vw - 32px))", padding: "13px 18px", borderRadius: 14, color: cartNotice.success ? "#FAF6EE" : "#7D241D", background: cartNotice.success ? "#244516" : "#FFF3F0", border: cartNotice.success ? "1px solid #8BC34A" : "1px solid #E6B6AE", boxShadow: "0 10px 30px rgba(20,35,10,.2)", fontWeight: 700 }}>
         {cartNotice.success ? <CheckCircle2 size={19} /> : <CircleAlert size={19} />}{cartNotice.message}
         {cartNotice.loginRequired && <Link to="/account" style={{ color: "inherit", textDecoration: "underline", fontWeight: 800 }}>{language === "si" ? "පුරනය වන්න" : "Sign in"}</Link>}
@@ -320,21 +321,7 @@ export default function Products() {
           </div>
         </div>
 
-        {loading && (
-          <div className="flex justify-center items-center py-20">
-            <div
-              style={{
-                width: "48px",
-                height: "48px",
-                border: "4px solid rgba(45,80,22,0.15)",
-                borderTop: "4px solid #2D5016",
-                borderRadius: "50%",
-                animation: "spin 0.8s linear infinite",
-              }}
-            />
-            <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
-          </div>
-        )}
+        {loading && <LoadingSkeleton kind="products" label={c.loading} style={{ padding: "8px 0 24px" }} />}
 
         {!loading && (
           <p
@@ -642,7 +629,7 @@ export default function Products() {
                             justifyContent: "center",
                           }}
                         >
-                          {addingProductId === String(product._id) ? <LoaderCircle size={17} strokeWidth={2} aria-hidden="true" style={{ animation: "product-cart-spin .8s linear infinite" }} /> : <ShoppingCart size={17} strokeWidth={2} aria-hidden="true" />}
+                          {addingProductId === String(product._id) ? <SkeletonBlock style={{ width: 17, height: 17, borderRadius: 4 }} /> : <ShoppingCart size={17} strokeWidth={2} aria-hidden="true" />}
                         </button>
                       ) : (
                         <Link

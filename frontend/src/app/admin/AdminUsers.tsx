@@ -1,4 +1,5 @@
 import { API_BASE_URL } from "../lib/api";
+import { LoadingSkeleton, SkeletonBlock } from "../components/LoadingSkeleton";
 import { useState, useEffect, useCallback } from "react";
 import {
   Plus,
@@ -1581,20 +1582,15 @@ export default function AdminUsers() {
             }}
           />
           {searchLoading && (
-            <div
-              style={{
+            <SkeletonBlock style={{
                 position: "absolute",
                 right: "12px",
                 top: "50%",
                 transform: "translateY(-50%)",
-                width: "14px",
-                height: "14px",
-                border: "2px solid rgba(45,80,22,0.2)",
-                borderTopColor: "#2D5016",
-                borderRadius: "50%",
-                animation: "spin 0.8s linear infinite",
-              }}
-            />
+                width: "18px",
+                height: "8px",
+                borderRadius: 4,
+              }} />
           )}
         </div>
 
@@ -1688,12 +1684,7 @@ export default function AdminUsers() {
             fontSize: "0.83rem",
           }}
         >
-          <RefreshCw
-            size={13}
-            style={{
-              animation: loading ? "spin 0.8s linear infinite" : "none",
-            }}
-          />
+          {loading ? <SkeletonBlock style={{ width: 14, height: 14, borderRadius: 3 }} /> : <RefreshCw size={13} />}
           Refresh
         </button>
       </div>
@@ -1736,24 +1727,7 @@ export default function AdminUsers() {
         </div>
 
         
-        {loading && (
-          <div style={{ padding: "40px", textAlign: "center" }}>
-            <div
-              style={{
-                width: "28px",
-                height: "28px",
-                border: "3px solid rgba(45,80,22,0.15)",
-                borderTopColor: "#2D5016",
-                borderRadius: "50%",
-                animation: "spin 0.8s linear infinite",
-                margin: "0 auto 10px",
-              }}
-            />
-            <p style={{ color: "#8B5E3C", fontSize: "0.85rem", margin: 0 }}>
-              Loading users...
-            </p>
-          </div>
-        )}
+        {loading && <LoadingSkeleton kind="table" label="Loading users" style={{ padding: "26px 0" }} />}
 
         
         {!loading && filteredUsers.length === 0 && (
@@ -2190,7 +2164,6 @@ export default function AdminUsers() {
       )}
 
       <style>{`
-        @keyframes spin { to { transform: rotate(360deg); } }
       `}</style>
     </div>
   );

@@ -1,4 +1,5 @@
 import { API_BASE_URL } from "../lib/api";
+import { SkeletonBlock } from "../components/LoadingSkeleton";
 import { Link } from "react-router";
 import { Package, Store, MapPin, ChevronRight, TrendingUp, Leaf, ClipboardList, Clock3, Truck, BadgeCheck, CreditCard } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -275,13 +276,12 @@ export default function AdminDashboard() {
           {orderSummary.map(({ label, value, icon: Icon, color, bg }) => <Link key={label} to={adminPath("orders")} style={{ minWidth: 0, padding: "14px 13px", border: "1px solid rgba(45,80,22,.09)", borderRadius: 13, background: "#FFFEFA", textDecoration: "none", transition: "transform .18s, box-shadow .18s" }}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6 }}>
               <span style={{ width: 34, height: 34, display: "grid", placeItems: "center", flexShrink: 0, borderRadius: 10, color, background: bg }}><Icon size={17} /></span>
-              {ordersLoading && <span aria-label="Loading" style={{ width: 12, height: 12, border: "2px solid rgba(45,80,22,.16)", borderTopColor: "#31551F", borderRadius: "50%", animation: "dashboard-order-spin .8s linear infinite" }} />}
+              {ordersLoading && <SkeletonBlock style={{ width: 30, height: 10, borderRadius: 4 }} />}
             </div>
             <strong style={{ display: "block", marginTop: 10, color: "#244516", fontFamily: "'Playfair Display',serif", fontSize: "1.65rem", lineHeight: 1 }}>{ordersLoading ? "-" : value}</strong>
             <span style={{ display: "block", marginTop: 6, color: "#65715B", fontSize: ".76rem", lineHeight: 1.3 }}>{label}</span>
           </Link>)}
         </div>}
-        <style>{"@keyframes dashboard-order-spin{to{transform:rotate(360deg)}}"}</style>
       </section>
 
       <div className="grid lg:grid-cols-2 gap-6">

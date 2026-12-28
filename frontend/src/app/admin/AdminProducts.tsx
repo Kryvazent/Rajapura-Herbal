@@ -17,6 +17,7 @@ import {
   UploadCloud,
 } from "lucide-react";
 import { Product } from "../interfaces/productInterface";
+import { LoadingSkeleton } from "../components/LoadingSkeleton";
 import axios from "axios";
 import { Schema } from "mongoose";
 import { useUploadThing } from "../lib/uploadthing";
@@ -1036,24 +1037,7 @@ export default function AdminProducts() {
         }}
       >
 
-        {loading && (
-          <div style={{ padding: "40px", textAlign: "center" }}>
-            <div
-              style={{
-                width: "28px",
-                height: "28px",
-                border: "3px solid rgba(45,80,22,0.15)",
-                borderTopColor: "#2D5016",
-                borderRadius: "50%",
-                animation: "spin 0.8s linear infinite",
-                margin: "0 auto 10px",
-              }}
-            />
-            <p style={{ color: "#8B5E3C", fontSize: "0.85rem", margin: 0 }}>
-              Loading products...
-            </p>
-          </div>
-        )}
+        {loading && <LoadingSkeleton kind="table" label="Loading products" style={{ padding: "26px 0" }} />}
 
         {!loading && (
           <div style={{ overflowX: "auto" }}>
@@ -2059,7 +2043,6 @@ export default function AdminProducts() {
       )}
 
       <style>{`
-        @keyframes spin { to { transform: rotate(360deg); } }
       `}</style>
     </div>
   );

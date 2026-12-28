@@ -6,6 +6,7 @@ import axios from "axios";
 import { Product } from "../interfaces/productInterface";
 import { localized, useLanguage } from "../i18n/LanguageContext";
 import Logo from "../components/Logo";
+import { LoadingSkeleton } from "../components/LoadingSkeleton";
 import { homeCopy, homeEstablished } from "../i18n/translations/home";
 import { formatUSDPrice } from "../lib/price";
 
@@ -595,21 +596,7 @@ export default function Home() {
         </div>
 
 
-        {loading && (
-          <div className="flex justify-center items-center py-16">
-            <div
-              style={{
-                width: "48px",
-                height: "48px",
-                border: "4px solid rgba(45,80,22,0.15)",
-                borderTop: "4px solid #2D5016",
-                borderRadius: "50%",
-                animation: "spin 0.8s linear infinite",
-              }}
-            />
-            <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
-          </div>
-        )}
+        {loading && <LoadingSkeleton kind="products" label="Loading featured products" style={{ padding: "8px 0 24px" }} />}
 
 
         {!loading && products.length === 0 && (
