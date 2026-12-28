@@ -11,5 +11,11 @@
       "src": "/(.*)",
       "dest": "index.js"
     }
+  ],
+  "crons": [
+    {
+      "path": "/internal/cron/sripay-cleanup",
+      "schedule": "*/5 * * * *"
+    }
   ]
 }

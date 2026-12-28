@@ -12,6 +12,7 @@ import userRoutes from './routes/userRoutes.js';
 import authRoutes from './routes/authRoutes.js'
 import { uploadThingRouter, customerUploadThingRouter } from './routes/uploadthing.js';
 import * as roleMiddleware from './middleware/roleMiddleware.js';
+import { cleanupExpiredSriPaySessionsCron } from './controllers/paymentController.js';
 
 import dns from "node:dns";
 dns.setServers(["8.8.8.8", "1.1.1.1"]);
@@ -329,6 +330,7 @@ const requireDatabase = async (req, res, next) => {
 app.use("/auth", requireDatabase, authRoutes);
 app.use("/admin", requireDatabase, roleMiddleware.verifyActiveAdminOrStaff, adminRoutes);
 app.use("/user", requireDatabase, userRoutes);
+app.get("/internal/cron/sripay-cleanup", requireDatabase, cleanupExpiredSriPaySessionsCron);
 
 app.get("/", (req, res) => {
     res.send("Welcome to the Rajapura Herbal API");
