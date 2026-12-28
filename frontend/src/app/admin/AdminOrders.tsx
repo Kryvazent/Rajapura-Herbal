@@ -2,6 +2,7 @@ import { API_BASE_URL } from "../lib/api";
 import { useEffect, useMemo, useState } from "react";
 import axios from "axios";
 import { CalendarDays, ChevronDown, ClipboardList, CreditCard, MapPin, Package, RefreshCw, Search } from "lucide-react";
+import { LoadingSkeleton } from "../components/LoadingSkeleton";
 
 type Order = {
   _id: string;
@@ -172,11 +173,7 @@ export default function AdminOrders() {
         </div>
       </>}
 
-      {loading ? <div role="status" style={{ display: "grid", justifyItems: "center", gap: 12, padding: 60, color: "#68775B" }}>
-        <span aria-hidden="true" style={{ width: 30, height: 30, border: "3px solid rgba(45,80,22,.15)", borderTopColor: "#31551F", borderRadius: "50%", animation: "admin-orders-spin .8s linear infinite" }} />
-        <span>Loading orders…</span>
-        <style>{"@keyframes admin-orders-spin{to{transform:rotate(360deg)}}"}</style>
-      </div> : orders.length === 0 && error ? <div role="alert" style={{ display: "grid", justifyItems: "center", gap: 10, padding: "56px 24px", border: "1px solid #E8C4BE", borderRadius: 18, color: "#8B2E25", background: "#FFF0ED", textAlign: "center" }}>
+      {loading ? <LoadingSkeleton kind="table" label="Loading orders" style={{ padding: "28px 0" }} /> : orders.length === 0 && error ? <div role="alert" style={{ display: "grid", justifyItems: "center", gap: 10, padding: "56px 24px", border: "1px solid #E8C4BE", borderRadius: 18, color: "#8B2E25", background: "#FFF0ED", textAlign: "center" }}>
         <h3 style={{ margin: 0, fontFamily: "'Playfair Display',serif", fontSize: "1.4rem", fontWeight: 500 }}>Orders couldn’t be loaded</h3>
         <p style={{ maxWidth: 420, margin: 0, lineHeight: 1.6 }}>{error}</p>
         <button type="button" onClick={() => void load()} style={{ marginTop: 8, padding: "10px 16px", border: 0, borderRadius: 999, color: "#FFFEFA", background: "#31551F", fontWeight: 700, cursor: "pointer" }}>Try again</button>

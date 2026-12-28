@@ -1,4 +1,5 @@
 import { API_BASE_URL } from "../lib/api";
+import { LoadingSkeleton } from "../components/LoadingSkeleton";
 import { useState, useEffect } from "react";
 import { Outlet, Link, useLocation, useNavigate } from "react-router";
 import {
@@ -188,39 +189,7 @@ export default function AdminLayout() {
   }
 
   if (isLoading) {
-    return (
-      <div
-        style={{
-          minHeight: "100vh",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          backgroundColor: "#F0EDE6",
-          fontFamily: "'Lato', sans-serif",
-        }}
-      >
-        <div style={{ textAlign: "center" }}>
-          <div
-            style={{
-              width: "48px",
-              height: "48px",
-              border: "3px solid rgba(139,195,74,0.2)",
-              borderTop: "3px solid #8BC34A",
-              borderRadius: "50%",
-              animation: "spin 1s linear infinite",
-              margin: "0 auto 16px",
-            }}
-          />
-          <p style={{ color: "#2D5016", margin: 0 }}>Loading...</p>
-        </div>
-        <style>{`
-          @keyframes spin {
-            0%   { transform: rotate(0deg); }
-            100% { transform: rotate(360deg); }
-          }
-        `}</style>
-      </div>
-    );
+    return <div style={{ minHeight: "100vh", display: "grid", alignContent: "center", padding: 32, boxSizing: "border-box", backgroundColor: "#F0EDE6", fontFamily: "'Lato', sans-serif" }}><LoadingSkeleton kind="admin" label="Loading administration" /></div>;
   }
 
   
@@ -679,12 +648,6 @@ export default function AdminLayout() {
         </main>
       </div>
 
-      <style>{`
-        @keyframes spin {
-          0%   { transform: rotate(0deg); }
-          100% { transform: rotate(360deg); }
-        }
-      `}</style>
       <AdminTour open={tourOpen} steps={tourSteps} onClose={closeTour} />
     </div>
   );

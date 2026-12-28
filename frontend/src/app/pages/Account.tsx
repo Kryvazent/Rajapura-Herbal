@@ -3,6 +3,7 @@ import { ClipboardEvent, FormEvent, useEffect, useRef, useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router";
 import axios from "axios";
 import { Eye, EyeOff } from "lucide-react";
+import { LoadingSkeleton } from "../components/LoadingSkeleton";
 
 const api = API_BASE_URL;
 
@@ -151,9 +152,8 @@ export default function Account() {
   };
 
   if (!locationChecked) {
-    return <main style={{ minHeight: 520, display: "grid", placeItems: "center", background: "radial-gradient(ellipse at 50% 0%, rgba(139,195,74,.09), transparent 52%)" }}>
-      <div role="status" aria-label="Loading" style={{ width: 36, height: 36, border: "3px solid rgba(45,80,22,.15)", borderTopColor: "#2D5016", borderRadius: "50%", animation: "account-spin .8s linear infinite" }} />
-      <style>{"@keyframes account-spin{to{transform:rotate(360deg)}}"}</style>
+    return <main style={{ minHeight: 520, display: "grid", alignContent: "center", padding: "32px 20px", background: "radial-gradient(ellipse at 50% 0%, rgba(139,195,74,.09), transparent 52%)" }}>
+      <LoadingSkeleton kind="profile" label="Loading account" style={{ width: "min(100%, 760px)", margin: "0 auto" }} />
     </main>;
   }
 

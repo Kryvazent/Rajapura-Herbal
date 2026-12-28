@@ -8,6 +8,7 @@ import { formatUSDPrice } from "../lib/price";
 import { useCustomerUploadThing } from "../lib/uploadthing";
 import { useLanguage } from "../i18n/LanguageContext";
 import type { Language } from "../i18n/LanguageContext";
+import { LoadingSkeleton, SkeletonBlock } from "../components/LoadingSkeleton";
 
 type Item = { product: Product; qty: number };
 const isSriLankanPhone = (value: string) => {
@@ -76,11 +77,6 @@ export default function Cart() {
   const [isFinalizingPaymentSlipUpload, setIsFinalizingPaymentSlipUpload] = useState(false);
   const [paymentSlipUploadComplete, setPaymentSlipUploadComplete] = useState(false);
   const [orderResult, setOrderResult] = useState<{ success: boolean; message: string } | null>(null);
-  const [paymentInquiry, setPaymentInquiry] = useState<PaymentInquiryResult | null>(null);
-  const [paymentInquiryLoading, setPaymentInquiryLoading] = useState(false);
-  const [paymentSessionClosing, setPaymentSessionClosing] = useState(false);
-  const [paymentInquiryError, setPaymentInquiryError] = useState("");
-  const [paymentInquiryVisible, setPaymentInquiryVisible] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState<"" | "Payment slip" | "Online payment">("");
   const [paymentSlipOpen, setPaymentSlipOpen] = useState(false);
   const [paymentSlipStep, setPaymentSlipStep] = useState<"bank" | "upload">("bank");
@@ -180,13 +176,9 @@ export default function Cart() {
     return () => controller.abort();
   }, [countryRetry]);
   const runPaymentInquiry = async (sessionId: string) => {
-    setPaymentInquiryLoading(true);
-    setPaymentInquiryError("");
-    setPaymentInquiryVisible(true);
     try {
       const response = await axios.post(`${API_BASE_URL}/user/payments/sripay/${encodeURIComponent(sessionId)}/inquiry`, {}, { withCredentials: true });
       const result = response.data?.data ?? null;
-      setPaymentInquiry(result);
       if (result?.orderCreated) window.dispatchEvent(new Event("rajapura:cart-updated"));
       if (result?.orderCreated) window.sessionStorage.removeItem("rajapuraSriPaySessionId");
       if (["closed", "expired"].includes(result?.sessionState)) {
@@ -211,30 +203,7 @@ export default function Cart() {
         });
       }
     } catch (error: any) {
-      setPaymentInquiryError(error.response?.data?.message ?? "Could not check the payment status. Please try again.");
-    } finally {
-      setPaymentInquiryLoading(false);
-    }
-  };
-  const closePaymentSession = async () => {
-    const sessionId = window.sessionStorage.getItem("rajapuraSriPaySessionId");
-    if (!sessionId) return;
-    setPaymentSessionClosing(true);
-    setPaymentInquiryError("");
-    try {
-      const response = await axios.post(`${API_BASE_URL}/user/payments/sripay/${encodeURIComponent(sessionId)}/close`, {
-        reasonCode: "CUSTOMER_REQUEST",
-        reason: "Customer cancelled the checkout",
-      }, { withCredentials: true });
-      const result = response.data?.data;
-      if (result) setPaymentInquiry((current) => current ? { ...current, ...result } : { ...result, paymentStatus: result.paymentStatus ?? "unknown" });
-      if (["closed", "expired"].includes(result?.sessionState)) {
-        window.sessionStorage.removeItem("rajapuraSriPaySessionId");
-      }
-    } catch (error: any) {
-      setPaymentInquiryError(error.response?.data?.message ?? "Could not close the payment session. Check payment status before trying again.");
-    } finally {
-      setPaymentSessionClosing(false);
+      console.error("Could not check SriPay payment status after returning to cart:", error.response?.data?.message ?? error.message);
     }
   };
   useEffect(() => {
@@ -247,8 +216,7 @@ export default function Cart() {
     const sessionId = url.searchParams.get("sessionId") || window.sessionStorage.getItem("rajapuraSriPaySessionId");
     window.history.replaceState(window.history.state, "", url.pathname);
     if (!sessionId) {
-      setPaymentInquiryVisible(true);
-      setPaymentInquiryError("We couldn’t find the payment session to check. Please contact us with your order details.");
+      setCartError("We couldn't find the payment session to check. Please contact us with your order details.");
       return;
     }
     window.sessionStorage.setItem("rajapuraSriPaySessionId", sessionId);
@@ -489,16 +457,14 @@ export default function Cart() {
   if (country === "LK") return <Navigate to="/products" replace />;
   if (country === null)
     return (
-      <main style={{ minHeight: 460, display: "grid", placeItems: "center", padding: "44px 20px", background: "radial-gradient(ellipse at 50% 10%, rgba(139,195,74,.11), transparent 55%)" }}>
-        <div aria-label="Loading" role="status" style={{ width: 34, height: 34, border: "3px solid rgba(45,80,22,.15)", borderTopColor: "#2D5016", borderRadius: "50%", animation: "cart-spin .8s linear infinite" }} />
-        <style>{"@keyframes cart-spin{to{transform:rotate(360deg)}}"}</style>
+      <main style={{ minHeight: 460, display: "grid", alignContent: "center", padding: "44px 20px", background: "radial-gradient(ellipse at 50% 10%, rgba(139,195,74,.11), transparent 55%)" }}>
+        <LoadingSkeleton kind="cart" label="Loading cart" style={{ maxWidth: 1040, margin: "0 auto" }} />
       </main>
     );
   if (!authChecked)
     return (
-      <main style={{ minHeight: 460, display: "grid", placeItems: "center", padding: "44px 20px", background: "radial-gradient(ellipse at 50% 10%, rgba(139,195,74,.11), transparent 55%)" }}>
-        <div aria-label="Loading cart" style={{ width: 34, height: 34, border: "3px solid rgba(45,80,22,.15)", borderTopColor: "#2D5016", borderRadius: "50%", animation: "cart-spin .8s linear infinite" }} />
-        <style>{"@keyframes cart-spin{to{transform:rotate(360deg)}}"}</style>
+      <main style={{ minHeight: 460, display: "grid", alignContent: "center", padding: "44px 20px", background: "radial-gradient(ellipse at 50% 10%, rgba(139,195,74,.11), transparent 55%)" }}>
+        <LoadingSkeleton kind="cart" label="Loading saved cart" style={{ maxWidth: 1040, margin: "0 auto" }} />
       </main>
     );
   if (!signedIn)
@@ -642,29 +608,6 @@ export default function Cart() {
           .cart-item-remove{padding:7px 8px!important}
         }
       `}</style>
-      {paymentInquiryVisible && <section role="status" aria-live="polite" style={{ margin: "0 0 18px", padding: "15px 17px", border: "1px solid rgba(45,80,22,.16)", borderRadius: 14, color: "#31551F", background: "#F1F5E9" }}>
-        <strong style={{ display: "block", marginBottom: 5 }}>{si ? "මාර්ගගත ගෙවීමේ තත්ත්වය" : "Online payment status"}</strong>
-        {paymentInquiryLoading ? <p style={{ margin: 0, color: "#526746" }}>{si ? "SriPay වෙතින් ගෙවීම තහවුරු කරමින්…" : "Checking payment with SriPay…"}</p> : paymentInquiryError ? <p role="alert" style={{ margin: "0 0 9px", color: "#8F2D26" }}>{paymentInquiryError}</p> : paymentInquiry ? <div style={{ display: "grid", gap: 4, color: "#526746", fontSize: ".86rem" }}>
-          <span>{si ? "ගෙවීම" : "Payment"}: <strong>{paymentInquiry.paymentStatus}</strong>{paymentInquiry.sessionState ? ` · ${paymentInquiry.sessionState}` : ""}</span>
-          {paymentInquiry.paymentMethod && <span>{si ? "ගෙවීම් ක්‍රමය" : "Method"}: {paymentInquiry.paymentMethod}</span>}
-          {paymentInquiry.paymentReference && <span>{si ? "ගෙවීම් යොමුව" : "Payment reference"}: {paymentInquiry.paymentReference}</span>}
-          {paymentInquiry.attempts?.map((attempt, index) => <span key={`${attempt.paymentReference ?? index}-${attempt.status ?? "attempt"}`}>{si ? "ගෙවීමේ උත්සාහය" : "Payment attempt"}: {attempt.paymentMethod ?? "SriPay"} · {attempt.status ?? "unknown"}{attempt.paymentReference ? ` · ${attempt.paymentReference}` : ""}</span>)}
-          {paymentInquiry.close?.status && <span>{si ? "සැසියේ වසා දැමීම" : "Session close"}: {paymentInquiry.close.status}</span>}
-          {paymentInquiry.paymentStatus === "failed" && <span>{si ? "ගෙවීම අසාර්ථකයි. ඇණවුමක් සාදා නැත." : "SriPay reports the payment failed. No order was created."}</span>}
-          {paymentInquiry.paymentStatus === "expired" && <span>{si ? "ගෙවීම් සැසිය කල් ඉකුත් වී ඇත. ඇණවුමක් සාදා නැත." : "The payment session expired before payment completed. No order was created."}</span>}
-          {paymentInquiry.sessionState === "expired" && paymentInquiry.paymentStatus !== "expired" && <span>{si ? "ගෙවීම් සැසිය කල් ඉකුත් වී ඇත. නැවත ගෙවීමට නව ඇණවුමක් ආරම්භ කරන්න." : "This checkout session expired. Start a new checkout if you still want to order."}</span>}
-          {paymentInquiry.paymentStatus === "not_started" && <span>{si ? "මෙම සැසියෙන් ගෙවීමක් ආරම්භ කර නැත. ඔබට සැසිය අවලංගු කළ හැක." : "No payment attempt was started. You can close this unused checkout."}</span>}
-          {paymentInquiry.paymentStatus === "pending" && <span>{si ? "ගෙවීම තවමත් සැකසෙමින් පවතී. තහවුරු කිරීම සඳහා නැවත පරීක්ෂා කරන්න." : "Payment is still processing. Check again for confirmation."}</span>}
-          {paymentInquiry.paymentStatus === "unknown" && <span>{si ? "SriPay වෙතින් තත්ත්වය තවම තහවුරු කර නැත." : "SriPay could not confirm the payment status yet."}</span>}
-          {paymentInquiry.inquiry?.checks?.[0]?.result && <span>{si ? "SriPay පරීක්ෂණය" : "SriPay check"}: {paymentInquiry.inquiry?.checks?.[0]?.result}</span>}
-          {paymentInquiry.paymentStatus === "succeeded" && paymentInquiry.orderProcessing && <span>{si ? "ගෙවීම තහවුරුයි. ඇණවුම සුරක්ෂිතව සකසමින් පවතී; මොහොතකින් නැවත පරීක්ෂා කරන්න." : "Payment confirmed. Your order is being saved safely; check again shortly."}</span>}
-          {paymentInquiry.paymentStatus === "succeeded" && !paymentInquiry.orderCreated && !paymentInquiry.orderProcessing && <span>{si ? "ගෙවීම තහවුරුයි. ඇණවුම සකසමින් පවතී." : "Payment confirmed. Order processing is still underway."}</span>}
-          {paymentInquiry.inquiry?.throttled && <span>{si ? `නැවත පරීක්ෂා කිරීමට තත්පර ${paymentInquiry.inquiry.retryAfterSeconds ?? 10}ක් රැඳී සිටින්න.` : `SriPay recently checked this session. Try again in ${paymentInquiry.inquiry.retryAfterSeconds ?? 10} seconds.`}</span>}
-          {paymentInquiry.paymentStatus === "succeeded" && <span>{si ? "ගෙවීම SriPay විසින් තහවුරු කර ඇත." : "SriPay has confirmed the payment."}</span>}
-        </div> : null}
-        {paymentInquiry?.sessionState === "active" && paymentInquiry.canProceed === true && paymentInquiry.paymentStatus === "not_started" && <button type="button" disabled={paymentSessionClosing || paymentInquiryLoading} onClick={() => void closePaymentSession()} style={{ marginTop: 10, marginRight: 8, padding: "7px 12px", border: "1px solid rgba(143,45,38,.24)", borderRadius: 20, color: "#8F2D26", background: "#FFFEFA", fontWeight: 700, cursor: paymentSessionClosing ? "wait" : "pointer" }}>{paymentSessionClosing ? (si ? "සැසිය වසමින්…" : "Closing session…") : (si ? "ගෙවීම අවලංගු කරන්න" : "Cancel online payment")}</button>}
-        <button type="button" disabled={paymentInquiryLoading || !window.sessionStorage.getItem("rajapuraSriPaySessionId")} onClick={() => { const sessionId = window.sessionStorage.getItem("rajapuraSriPaySessionId"); if (sessionId) void runPaymentInquiry(sessionId); }} style={{ marginTop: 10, padding: "7px 12px", border: "1px solid rgba(45,80,22,.2)", borderRadius: 20, color: "#31551F", background: "#FFFEFA", fontWeight: 700, cursor: paymentInquiryLoading ? "wait" : "pointer" }}>{si ? "නැවත පරීක්ෂා කරන්න" : "Check again"}</button>
-      </section>}
       {cartError && <p role="alert" style={{ margin: "0 0 16px", padding: "12px 15px", borderRadius: 10, color: "#8F2D26", background: "#FFF3F0", border: "1px solid #E6B6AE" }}>{cartError}</p>}
       <div className="customer-cart-layout">
       <section>
@@ -816,7 +759,7 @@ export default function Cart() {
               </span>
             </div>
           </header>
-          {checkoutLoading ? <div role="status" aria-label="Loading saved delivery details" style={{ minHeight: 300, display: "grid", placeItems: "center" }}><div style={{ width: 36, height: 36, border: "3px solid rgba(45,80,22,.14)", borderTopColor: "#31551F", borderRadius: "50%", animation: "cart-spin .8s linear infinite" }} /><style>{"@keyframes cart-spin{to{transform:rotate(360deg)}}"}</style></div> : checkoutMessage ? <div style={{ minHeight: 330, display: "grid", placeItems: "center", padding: 28, textAlign: "center" }}><div><span style={{ width: 64, height: 64, margin: "0 auto 16px", display: "grid", placeItems: "center", borderRadius: "50%", color: "#31551F", background: "#E4ECD9" }}><CheckCircle2 size={34} /></span><h3 style={{ margin: "0 0 8px", fontFamily: "'Playfair Display',serif", fontSize: "1.55rem" }}>Order received</h3><p style={{ maxWidth: 420, margin: "0 auto", color: "#71695E", lineHeight: 1.65 }}>{checkoutMessage}</p><button type="button" onClick={() => setCheckoutOpen(false)} style={{ marginTop: 22, padding: "11px 28px", border: 0, borderRadius: 30, color: "#FAF6EE", background: "#2D5016", fontWeight: 700, cursor: "pointer" }}>Done</button></div></div> : <form onSubmit={submitOrder} className={`checkout-layout${checkoutStep === "payment" ? " mobile-payment-step" : ""}`}>
+      {checkoutLoading ? <LoadingSkeleton kind="page" label="Loading saved delivery details" style={{ minHeight: 300, padding: 28 }} /> : checkoutMessage ? <div style={{ minHeight: 330, display: "grid", placeItems: "center", padding: 28, textAlign: "center" }}><div><span style={{ width: 64, height: 64, margin: "0 auto 16px", display: "grid", placeItems: "center", borderRadius: "50%", color: "#31551F", background: "#E4ECD9" }}><CheckCircle2 size={34} /></span><h3 style={{ margin: "0 0 8px", fontFamily: "'Playfair Display',serif", fontSize: "1.55rem" }}>Order received</h3><p style={{ maxWidth: 420, margin: "0 auto", color: "#71695E", lineHeight: 1.65 }}>{checkoutMessage}</p><button type="button" onClick={() => setCheckoutOpen(false)} style={{ marginTop: 22, padding: "11px 28px", border: 0, borderRadius: 30, color: "#FAF6EE", background: "#2D5016", fontWeight: 700, cursor: "pointer" }}>Done</button></div></div> : <form onSubmit={submitOrder} className={`checkout-layout${checkoutStep === "payment" ? " mobile-payment-step" : ""}`}>
             <div className="checkout-pane checkout-delivery">
               <div style={{ display: "flex", alignItems: "center", gap: 11, marginBottom: 22 }}><span style={{ width: 36, height: 36, display: "grid", placeItems: "center", borderRadius: 12, color: "#31551F", background: "#E8EDD9" }}><ShoppingBag size={18} /></span><div><h3 style={{ margin: 0, fontSize: ".98rem", fontWeight: 800 }}>{si ? "බෙදාහැරීමේ විස්තර" : "Delivery details"}</h3><span style={{ color: "#847A68", fontSize: ".76rem" }}>{si ? "ඔබගේ ඇණවුම යැවිය යුත්තේ කොතැනටද?" : "Where should we send your order?"}</span></div></div>
               <div className="checkout-fields">
@@ -974,21 +917,15 @@ export default function Cart() {
       </div>}
       {checkoutOpen && checkoutSubmitting && <div role="status" aria-live="polite" aria-label={orderProgress} style={{ position: "fixed", inset: 0, zIndex: 1150, display: "grid", placeItems: "center", padding: 16, boxSizing: "border-box", background: "rgba(13,25,8,.72)" }}>
         <div style={{ width: "min(100%, 960px)", height: "min(94vh, 900px)", boxSizing: "border-box", display: "grid", alignContent: "center", justifyItems: "center", gap: 18, padding: 28, border: "1px solid rgba(45,80,22,.2)", borderRadius: 26, background: "rgba(251,248,240,.97)", color: "#244516", textAlign: "center", boxShadow: "0 32px 90px rgba(0,0,0,.34)" }}>
-          {isUploadingPaymentSlip || paymentSlipUploadComplete ? <div role="progressbar" aria-label={si ? "ප්‍රගතිය" : "Payment slip upload progress"} aria-valuemin={0} aria-valuemax={100} aria-valuenow={paymentSlipUploadProgress} style={{ position: "relative", width: 66, height: 66, display: "grid", placeItems: "center", color: "#31551F" }}>
-            <svg aria-hidden="true" viewBox="0 0 66 66" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", transform: "rotate(-90deg)" }}>
-              <circle cx="33" cy="33" r="28" fill="none" stroke="rgba(49,85,31,.15)" strokeWidth="5" />
-              <circle cx="33" cy="33" r="28" fill="none" stroke="#5E8B36" strokeWidth="5" strokeLinecap="round" strokeDasharray={2 * Math.PI * 28} strokeDashoffset={2 * Math.PI * 28 * (1 - paymentSlipUploadProgress / 100)} style={{ transition: "stroke-dashoffset .18s ease" }} />
-            </svg>
-            <span style={{ fontSize: ".9rem", fontWeight: 800, fontVariantNumeric: "tabular-nums" }}>{paymentSlipUploadProgress}%</span>
-          </div> : <span aria-hidden="true" style={{ width: 54, height: 54, border: "5px solid rgba(49,85,31,.16)", borderTopColor: "#31551F", borderRadius: "50%", animation: "checkout-progress-spin .75s linear infinite" }} />}
+          {isUploadingPaymentSlip || paymentSlipUploadComplete ? <div role="progressbar" aria-label={si ? "????????" : "Payment slip upload progress"} aria-valuemin={0} aria-valuemax={100} aria-valuenow={paymentSlipUploadProgress} style={{ display: "grid", justifyItems: "center", gap: 8, width: "min(100%, 300px)", color: "#31551F" }}>
+            <strong style={{ fontSize: ".9rem", fontVariantNumeric: "tabular-nums" }}>{paymentSlipUploadProgress}%</strong>
+            <span style={{ display: "block", width: "100%", height: 8, overflow: "hidden", borderRadius: 8, background: "#E5EAD9" }}><span style={{ display: "block", width: `${paymentSlipUploadProgress}%`, height: "100%", borderRadius: 8, background: "linear-gradient(90deg,#31551F,#8BC34A)", transition: "width .18s ease" }} /></span>
+          </div> : <div aria-hidden="true" style={{ display: "grid", gap: 8, width: "min(100%, 300px)" }}><SkeletonBlock style={{ width: "28%", height: 12, margin: "0 auto" }} /><SkeletonBlock style={{ width: "100%", height: 8, borderRadius: 8 }} /></div>}
           <div style={{ display: "grid", gap: 8 }}>
             <strong style={{ fontFamily: "'Playfair Display',serif", fontSize: "clamp(1.25rem,3vw,1.7rem)", fontWeight: 500 }}>{orderProgress}</strong>
             <span style={{ color: "#71695E", fontSize: ".92rem", lineHeight: 1.6 }}>{paymentSlipUploadComplete ? (si ? "ගෙවීම් රිසිට්පත උඩුගත කිරීම සම්පූර්ණයි (100%)" : "Payment slip upload complete (100%)") : isFinalizingPaymentSlipUpload ? (si ? "ගොනුව යවා ඇත. UploadThing තහවුරු කරන තෙක් රැඳී සිටින්න…" : "File sent. Waiting for UploadThing to finish…") : isUploadingPaymentSlip ? (si ? `ගෙවීම් රිසිට්පත ${paymentSlipUploadProgress}% උඩුගත කර ඇත` : `${paymentSlipUploadProgress}% uploaded`) : si ? "ඔබගේ ඇණවුම සැකසීම අවසන් වන තෙක් මෙම කවුළුව විවෘතව තබන්න." : "Please keep this window open while we finish processing your order."}</span>
           </div>
-          <div aria-hidden="true" style={{ width: "min(100%, 280px)", height: 5, overflow: "hidden", borderRadius: 5, background: "#E5EAD9" }}>
-            <span style={{ display: "block", width: isUploadingPaymentSlip || paymentSlipUploadComplete ? `${paymentSlipUploadProgress}%` : "42%", height: "100%", borderRadius: 5, background: "linear-gradient(90deg,#31551F,#8BC34A)", transition: isUploadingPaymentSlip || paymentSlipUploadComplete ? "width .18s ease" : undefined, animation: isUploadingPaymentSlip || paymentSlipUploadComplete ? undefined : "checkout-progress-bar 1.2s ease-in-out infinite alternate" }} />
-          </div>
-          <style>{"@keyframes checkout-progress-spin{to{transform:rotate(360deg)}}@keyframes checkout-progress-bar{from{transform:translateX(-15%)}to{transform:translateX(155%)}}"}</style>
+          {isUploadingPaymentSlip || paymentSlipUploadComplete ? <div aria-hidden="true" style={{ width: "min(100%, 280px)", height: 5, overflow: "hidden", borderRadius: 5, background: "#E5EAD9" }}><span style={{ display: "block", width: `${paymentSlipUploadProgress}%`, height: "100%", borderRadius: 5, background: "linear-gradient(90deg,#31551F,#8BC34A)", transition: "width .18s ease" }} /></div> : <SkeletonBlock style={{ width: "min(100%, 280px)", height: 5, borderRadius: 5 }} />}
         </div>
       </div>}
     </main>

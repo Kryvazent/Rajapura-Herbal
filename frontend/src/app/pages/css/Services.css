@@ -702,16 +702,6 @@
     font-size: .72rem
 }
 
-.services-loader {
-    width: 45px;
-    height: 45px;
-    margin: 80px auto;
-    border: 3px solid #d9ded9;
-    border-top-color: var(--forest);
-    border-radius: 50%;
-    animation: service-spin .75s linear infinite
-}
-
 .services-empty {
     text-align: center;
     padding: 70px;
@@ -751,12 +741,6 @@
 
 .booking-banner .service-button {
     flex: none
-}
-
-@keyframes service-spin {
-    to {
-        transform: rotate(360deg)
-    }
 }
 
 @media (max-width: 640px) {

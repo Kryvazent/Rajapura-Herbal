@@ -1,4 +1,5 @@
 import { API_BASE_URL } from "../lib/api";
+import { SkeletonBlock } from "../components/LoadingSkeleton";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { Leaf, Eye, EyeOff, Lock, User, AlertCircle } from "lucide-react";
@@ -502,16 +503,7 @@ export default function AdminLogin() {
             >
               {loading ? (
                 <>
-                  <div
-                    style={{
-                      width: "16px",
-                      height: "16px",
-                      border: "2px solid rgba(255,255,255,0.4)",
-                      borderTopColor: "#fff",
-                      borderRadius: "50%",
-                      animation: "spin 0.8s linear infinite",
-                    }}
-                  />
+                  <SkeletonBlock style={{ width: 16, height: 16, borderRadius: 3 }} />
                   Signing in...
                 </>
               ) : (
@@ -540,7 +532,6 @@ export default function AdminLogin() {
       </div>
 
       <style>{`
-        @keyframes spin { to { transform: rotate(360deg); } }
       `}</style>
     </div>
   );

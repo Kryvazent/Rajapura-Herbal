@@ -4,6 +4,7 @@ import { Link, Navigate, useLocation, useNavigate } from "react-router";
 import { CircleUserRound, ClipboardList, CreditCard, LogOut, Package, Leaf, MapPin, CalendarDays, ChevronDown, Search, X } from "lucide-react";
 import axios from "axios";
 import { useLanguage } from "../i18n/LanguageContext";
+import { LoadingSkeleton } from "../components/LoadingSkeleton";
 
 const api = API_BASE_URL;
 type CustomerProfile = { firstName: string; lastName: string; email: string; phone?: string; createdAt?: string };
@@ -104,7 +105,7 @@ export default function Profile() {
     navigate("/account", { replace: true });
   };
 
-  if (loading) return <main style={{ minHeight: 440, display: "grid", placeItems: "center", color: "#2D5016", background: "#F0EDE6" }}>{language === "si" ? "ඔබගේ පැතිකඩ පූරණය වෙමින් පවතී..." : "Loading your profile..."}</main>;
+  if (loading) return <main style={{ minHeight: 440, display: "grid", alignContent: "center", padding: "40px 20px", color: "#2D5016", background: "#F0EDE6" }}><LoadingSkeleton kind="profile" label={language === "si" ? "ඔබගේ පැතිකඩ පූරණය වෙමින් පවතී" : "Loading your profile"} style={{ maxWidth: 1120, margin: "0 auto" }} /></main>;
   if (locationBlocked) return <Navigate to="/" replace />;
   if (!profile) return <Navigate to="/account" replace />;
 

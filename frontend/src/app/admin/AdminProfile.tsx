@@ -1,4 +1,5 @@
 import { API_BASE_URL } from "../lib/api";
+import { LoadingSkeleton, SkeletonBlock } from "../components/LoadingSkeleton";
 
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router";
@@ -515,33 +516,7 @@ export default function AdminProfile() {
 
   
   if (loadingProfile) {
-    return (
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          padding: "80px 0",
-          flexDirection: "column",
-          gap: "12px",
-        }}
-      >
-        <div
-          style={{
-            width: "32px",
-            height: "32px",
-            border: "3px solid rgba(45,80,22,0.15)",
-            borderTopColor: "#2D5016",
-            borderRadius: "50%",
-            animation: "spin 0.8s linear infinite",
-          }}
-        />
-        <p style={{ color: "#8B5E3C", fontSize: "0.88rem", margin: 0 }}>
-          Loading profile...
-        </p>
-        <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
-      </div>
-    );
+    return <LoadingSkeleton kind="profile" label="Loading profile" style={{ padding: "36px 0" }} />;
   }
 
   if (!profile) return null;
@@ -564,7 +539,6 @@ export default function AdminProfile() {
   return (
     <div style={{ maxWidth: "760px" }}>
       {toast && <Toast message={toast.message} type={toast.type} />}
-      <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
 
       
       <div
@@ -824,16 +798,7 @@ export default function AdminProfile() {
               >
                 {savingProfile ? (
                   <>
-                    <div
-                      style={{
-                        width: "13px",
-                        height: "13px",
-                        border: "2px solid rgba(250,246,238,0.4)",
-                        borderTopColor: "#FAF6EE",
-                        borderRadius: "50%",
-                        animation: "spin 0.8s linear infinite",
-                      }}
-                    />
+                    <SkeletonBlock style={{ width: 14, height: 14, borderRadius: 3 }} />
                     Saving...
                   </>
                 ) : (
@@ -1077,16 +1042,7 @@ export default function AdminProfile() {
               >
                 {savingPassword ? (
                   <>
-                    <div
-                      style={{
-                        width: "13px",
-                        height: "13px",
-                        border: "2px solid rgba(250,246,238,0.4)",
-                        borderTopColor: "#FAF6EE",
-                        borderRadius: "50%",
-                        animation: "spin 0.8s linear infinite",
-                      }}
-                    />
+                    <SkeletonBlock style={{ width: 14, height: 14, borderRadius: 3 }} />
                     Changing...
                   </>
                 ) : (

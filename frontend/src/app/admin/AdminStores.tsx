@@ -1,4 +1,5 @@
 import { API_BASE_URL } from "../lib/api";
+import { LoadingSkeleton } from "../components/LoadingSkeleton";
 import { useState, useEffect } from "react";
 import {
   Plus,
@@ -1210,75 +1211,13 @@ export default function AdminStores() {
   });
 
   if (loading && provinces.length === 0) {
-    return (
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "center",
-          alignItems: "center",
-          height: "400px",
-        }}
-      >
-        <p style={{ color: "#2D5016", fontSize: "1rem" }}>Loading...</p>
-      </div>
-    );
+    return <div style={{ minHeight: 400, display: "grid", alignContent: "center", padding: 24 }}><LoadingSkeleton kind="admin" label="Loading store locations" /></div>;
   }
 
   if (loading) {
-    return (
-      <div style={{
-        position: "fixed",
-        top: 0,
-        left: 0,
-        right: 0,
-        bottom: 0,
-        display: "flex",
-        justifyContent: "center",
-        alignItems: "center",
-        backgroundColor: "rgba(0, 0, 0, 0.5)",
-        backdropFilter: "blur(4px)",
-        zIndex: 9999
-      }}>
-        <div style={{
-          backgroundColor: "#fff",
-          borderRadius: "16px",
-          padding: "40px 60px",
-          boxShadow: "0 10px 40px rgba(0, 0, 0, 0.2)",
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "center",
-          gap: "20px"
-        }}>
-          
-          <div style={{
-            width: "50px",
-            height: "50px",
-            border: "4px solid #E8F5E1",
-            borderTop: "4px solid #2D5016",
-            borderRadius: "50%",
-            animation: "spin 1s linear infinite"
-          }}></div>
-
-          
-          <p style={{
-            color: "#2D5016",
-            fontSize: "1.1rem",
-            fontWeight: "500",
-            margin: 0
-          }}>
-            Loading...
-          </p>
-        </div>
-
-        
-        <style>{`
-        @keyframes spin {
-          0% { transform: rotate(0deg); }
-          100% { transform: rotate(360deg); }
-        }
-      `}</style>
-      </div>
-    );
+    return <div role="status" aria-label="Saving store locations" style={{ position: "fixed", inset: 0, display: "grid", placeItems: "center", padding: 20, boxSizing: "border-box", backgroundColor: "rgba(0,0,0,.5)", backdropFilter: "blur(4px)", zIndex: 9999 }}>
+      <div style={{ width: "min(100%, 620px)", maxHeight: "85vh", overflow: "auto", padding: 22, borderRadius: 16, background: "#fff", boxShadow: "0 10px 40px rgba(0,0,0,.2)" }}><LoadingSkeleton kind="table" label="Saving store locations" /></div>
+    </div>;
   }
 
   return (

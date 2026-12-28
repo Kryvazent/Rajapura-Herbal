@@ -1,3 +1,32 @@
 @import './fonts.css';
 @import './tailwind.css';
 @import './theme.css';
+
+.rh-skeleton {
+  display: block;
+  overflow: hidden;
+  position: relative;
+  background: linear-gradient(100deg, #e8eadf 12%, #f5f3ea 35%, #e8eadf 58%);
+  background-size: 220% 100%;
+  animation: rh-skeleton-shimmer 1.45s ease-in-out infinite;
+}
+
+.rh-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@keyframes rh-skeleton-shimmer {
+  to { background-position: -220% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rh-skeleton { animation: none; }
+}

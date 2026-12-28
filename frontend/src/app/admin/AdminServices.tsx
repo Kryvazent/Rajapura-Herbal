@@ -1,4 +1,5 @@
 import { API_BASE_URL } from "../lib/api";
+import { LoadingSkeleton, SkeletonBlock } from "../components/LoadingSkeleton";
 import { useEffect, useState } from "react";
 import {
   Plus,
@@ -15,7 +16,6 @@ import {
   AlertCircle,
   Check,
   UploadCloud,
-  LoaderCircle,
 } from "lucide-react";
 import axios from "axios";
 import { useUploadThing } from "../lib/uploadthing";
@@ -873,24 +873,7 @@ export default function AdminServices() {
       </div>
 
       
-      {pageLoading && (
-        <div style={{ padding: "40px", textAlign: "center" }}>
-          <div
-            style={{
-              width: "28px",
-              height: "28px",
-              border: "3px solid rgba(45,80,22,0.15)",
-              borderTopColor: "#2D5016",
-              borderRadius: "50%",
-              animation: "spin 0.8s linear infinite",
-              margin: "0 auto 10px",
-            }}
-          />
-          <p style={{ color: "#8B5E3C", fontSize: "0.85rem", margin: 0 }}>
-            Loading service centres...
-          </p>
-        </div>
-      )}
+      {pageLoading && <LoadingSkeleton kind="table" label="Loading service centres" style={{ padding: "26px 0" }} />}
 
       
       {!pageLoading && (
@@ -1503,8 +1486,6 @@ export default function AdminServices() {
       )}
 
       <style>{`
-        @keyframes spin { to { transform: rotate(360deg); } }
-        .service-upload-spinner { animation: spin .8s linear infinite; }
       `}</style>
     </div>
   );
@@ -1522,7 +1503,7 @@ function MediaUpload({ label, url, accept, uploading, onSelect, onRemove }: {
       <button type="button" onClick={onRemove} aria-label={`Remove ${label}`} style={{ position: "absolute", top: 7, right: 7, border: 0, borderRadius: "50%", width: 28, height: 28, display: "grid", placeItems: "center", cursor: "pointer", color: "white", background: "rgba(140,20,35,.88)" }}><X size={14} /></button>
     </div>}
     <label style={{ minHeight: "42px", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, border: "1px dashed rgba(45,80,22,.35)", borderRadius: 9, color: "#2D5016", background: "rgba(45,80,22,.04)", cursor: uploading ? "wait" : "pointer", fontSize: ".78rem" }}>
-      {uploading ? <><LoaderCircle size={16} className="service-upload-spinner" /> Uploading...</> : <><UploadCloud size={16} /> {url ? "Replace file" : `Upload ${isVideo ? "video" : "image"}`}</>}
+      {uploading ? <><SkeletonBlock style={{ width: 16, height: 16, borderRadius: 3 }} /> Uploading...</> : <><UploadCloud size={16} /> {url ? "Replace file" : `Upload ${isVideo ? "video" : "image"}`}</>}
       <input type="file" accept={accept} disabled={uploading} hidden onChange={(event) => { const file = event.target.files?.[0]; if (file) onSelect(file); event.target.value = ""; }} />
     </label>
     <small style={{ display: "block", color: "#7b877f", marginTop: 6 }}>{isVideo ? "MP4/WebM, up to 64 MB" : "JPG, PNG or WebP, up to 8 MB"}</small>
