@@ -345,6 +345,7 @@ export default function Cart() {
     setIsFinalizingPaymentSlipUpload(false);
     setOrderProgress(si ? (checkoutPaymentMethod === "Payment slip" ? "ඔබගේ ඇණවුම සූදානම් කරමින්…" : "ඔබගේ ඇණවුම යවමින්…") : (checkoutPaymentMethod === "Payment slip" ? "Preparing your order…" : "Submitting your order…"));
     let checkoutStage = "prepare order";
+    let redirectingToSriPay = false;
     try {
       let paymentSlipUrl = "";
       let orderId: string | undefined;
@@ -364,7 +365,10 @@ export default function Cart() {
         if (typeof sessionResponse.data?.data?.sessionId === "string") {
           window.sessionStorage.setItem("rajapuraSriPaySessionId", sessionResponse.data.data.sessionId);
         }
+        setOrderProgress(si ? "SriPay ගෙවීම් පිටුවට යොමු වෙමින්…" : "Redirecting to secure SriPay payment…");
+        await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()));
         window.location.assign(checkoutUrl);
+        redirectingToSriPay = true;
         return;
       }
       if (checkoutPaymentMethod === "Payment slip") {
@@ -459,8 +463,10 @@ export default function Cart() {
     } finally {
       setIsUploadingPaymentSlip(false);
       setIsFinalizingPaymentSlipUpload(false);
-      setCheckoutSubmitting(false);
-      setOrderProgress("");
+      if (!redirectingToSriPay) {
+        setCheckoutSubmitting(false);
+        setOrderProgress("");
+      }
     }
   };
   useEffect(() => {

@@ -5,7 +5,7 @@ import Customer from "../models/Customer.js";
 import PaymentSession from "../models/PaymentSession.js";
 import { createSriPayCheckoutSession, createSriPayMerchantOrderReference, inquireSriPayCheckoutSession, closeSriPayCheckoutSession } from "../services/sriPayService.js";
 import { fulfillPaidSriPaySession } from "../services/sriPayFulfillmentService.js";
-import { cleanupExpiredSriPaySessions, getSriPaySessionExpiryMinutes } from "../services/sriPaySessionCleanupService.js";
+import { cleanupExpiredSriPaySessions, getSriPaySessionExpiryMinutes, retireSriPaySessionForReplacement } from "../services/sriPaySessionCleanupService.js";
 
 const isSriLankanAddress = (value) => /\b(?:sri\s*lanka|sri\s*lankan|ceylon)\b/i.test(value);
 const isSriLankanMobile = (value) => {
@@ -14,6 +14,31 @@ const isSriLankanMobile = (value) => {
 };
 const isDatabaseError = (error) => /^(?:Mongo|Mongoose)/.test(error?.name ?? "")
   || /database connection is not available|server selection|MongoNetwork|MongoServer|buffering timed out|topology was destroyed|connection.*timed out|failed to connect/i.test(error?.message ?? "");
+const getSriPayProductSnapshot = (products = []) => products
+  .map(({ product, qty, price }) => `${String(product?._id ?? product)}:${qty}:${Number(price)}`)
+  .sort();
+const isSameReusableSriPayCheckout = (session, request) => {
+  if (session.creationStatus !== "created"
+    || !session.sessionId
+    || session.sessionState !== "active"
+    || ["failed", "expired", "succeeded"].includes(session.providerPaymentStatus)
+    || !session.checkoutUrl
+    || (session.expiresAt && session.expiresAt <= new Date())) return false;
+
+  try {
+    if (new URL(session.checkoutUrl).protocol !== "https:") return false;
+  } catch {
+    return false;
+  }
+
+  return session.currency === request.currency
+    && Number(session.amount).toFixed(2) === request.amount
+    && JSON.stringify(getSriPayProductSnapshot(session.products)) === JSON.stringify(getSriPayProductSnapshot(request.products))
+    && session.delivery?.address === request.delivery.address
+    && session.delivery?.country === request.delivery.country
+    && session.delivery?.contactNumber === request.delivery.contactNumber
+    && (session.delivery?.additionalNote ?? "") === request.delivery.additionalNote;
+};
 const getSriPayErrorMessage = (error, action) => {
   const messages = {
     INVALID_REQUEST_BODY: "The payment request was rejected. Check the selected products and currency, then try again.",
@@ -110,6 +135,17 @@ export const createSriPaySession = async (req, res) => {
       return res.status(422).json({ success: false, message: "One or more selected products do not have a valid price in this currency" });
     }
 
+    const total = products.reduce((sum, product) => sum + product.price * product.qty, 0);
+    if (!Number.isFinite(total) || total <= 0) {
+      return res.status(422).json({ success: false, message: "The selected items have an invalid checkout total" });
+    }
+    const amount = total.toFixed(2);
+    const delivery = {
+      address: address.trim(),
+      country: country.trim(),
+      contactNumber: contactNumber.trim(),
+      additionalNote: additionalNote.trim(),
+    };
     const unresolvedSession = await PaymentSession.findOne({
       customer: customer._id,
       $or: [
@@ -121,33 +157,79 @@ export const createSriPaySession = async (req, res) => {
         },
         { creationStatus: "created", providerPaymentStatus: "succeeded", order: null },
       ],
-    }).sort({ createdAt: -1 }).select("merchantOrderReference creationStatus sessionId sessionState providerPaymentStatus createdAt");
+    }).sort({ createdAt: -1 });
     if (unresolvedSession) {
-      const expiryMinutes = getSriPaySessionExpiryMinutes();
-      const removalTime = new Date(unresolvedSession.createdAt.getTime() + expiryMinutes * 60_000);
-      const minutesRemaining = Math.max(0, Math.ceil((removalTime.getTime() - Date.now()) / 60_000));
-      if (unresolvedSession.creationStatus !== "created" || !unresolvedSession.sessionId) {
-        return res.status(409).json({
-          success: false,
-          message: `An earlier checkout is still being reconciled (${unresolvedSession.merchantOrderReference}). It cannot be automatically removed until SriPay confirms whether a session was created, even after ${expiryMinutes} minutes. Do not pay again; contact us with this reference.`,
-          merchantOrderReference: unresolvedSession.merchantOrderReference,
+      let existingSessionRetired = false;
+      if (isSameReusableSriPayCheckout(unresolvedSession, { products, amount, currency, delivery })) {
+        return res.status(200).json({
+          success: true,
+          reused: true,
+          data: {
+            checkoutUrl: unresolvedSession.checkoutUrl,
+            sessionId: unresolvedSession.sessionId,
+            merchantOrderReference: unresolvedSession.merchantOrderReference,
+            amount: unresolvedSession.amount,
+            currency: unresolvedSession.currency,
+            expiresAt: unresolvedSession.expiresAt,
+          },
         });
       }
-      return res.status(409).json({
-        success: false,
-        message: minutesRemaining > 0
-          ? `An earlier payment session is still active or unconfirmed (${unresolvedSession.merchantOrderReference}). Unpaid sessions become eligible for automatic cleanup after ${expiryMinutes} minutes; about ${minutesRemaining} minute(s) remain. Check its status before starting another payment.`
-          : `An earlier payment session is older than ${expiryMinutes} minutes (${unresolvedSession.merchantOrderReference}), but SriPay has not confirmed it is safe to remove. Do not pay again; check the payment status or contact us.`,
-        merchantOrderReference: unresolvedSession.merchantOrderReference,
-        ...(unresolvedSession.sessionId && { sessionId: unresolvedSession.sessionId }),
-      });
+
+      if (unresolvedSession.creationStatus === "created" && unresolvedSession.sessionId) {
+        let retirement;
+        try {
+          retirement = await retireSriPaySessionForReplacement(unresolvedSession._id);
+        } catch (error) {
+          console.warn("SriPay session could not be safely replaced:", {
+            merchantOrderReference: unresolvedSession.merchantOrderReference,
+            message: error?.message,
+            status: error?.status,
+            resultCode: error?.resultCode,
+          });
+        }
+
+        if (retirement?.result === "fulfilled_paid_session") {
+          return res.status(409).json({
+            success: false,
+            message: `SriPay confirmed payment for the earlier order (${unresolvedSession.merchantOrderReference}). Do not pay again; check your orders for confirmation.`,
+            merchantOrderReference: unresolvedSession.merchantOrderReference,
+            sessionId: unresolvedSession.sessionId,
+          });
+        }
+
+        if (!["removed_terminal_session", "closed_and_removed"].includes(retirement?.result)) {
+          return res.status(409).json({
+            success: false,
+            message: `The earlier checkout (${unresolvedSession.merchantOrderReference}) has different order details. SriPay has not confirmed it is unpaid, so it cannot be replaced safely yet. Check that payment before starting another checkout.`,
+            merchantOrderReference: unresolvedSession.merchantOrderReference,
+            sessionId: unresolvedSession.sessionId,
+          });
+        }
+        existingSessionRetired = true;
+      }
+
+      if (!existingSessionRetired) {
+        const expiryMinutes = getSriPaySessionExpiryMinutes();
+        const removalTime = new Date(unresolvedSession.createdAt.getTime() + expiryMinutes * 60_000);
+        const minutesRemaining = Math.max(0, Math.ceil((removalTime.getTime() - Date.now()) / 60_000));
+        if (unresolvedSession.creationStatus !== "created" || !unresolvedSession.sessionId) {
+          return res.status(409).json({
+            success: false,
+            message: `An earlier checkout is still being reconciled (${unresolvedSession.merchantOrderReference}). It cannot be automatically removed until SriPay confirms whether a session was created, even after ${expiryMinutes} minutes. Do not pay again; contact us with this reference.`,
+            merchantOrderReference: unresolvedSession.merchantOrderReference,
+          });
+        }
+        return res.status(409).json({
+          success: false,
+          message: minutesRemaining > 0
+            ? `An earlier payment session is still active or unconfirmed (${unresolvedSession.merchantOrderReference}). Its payment amount, items, or delivery details differ from this checkout. Unpaid sessions become eligible for automatic cleanup after ${expiryMinutes} minutes; about ${minutesRemaining} minute(s) remain. Check its status before starting another payment.`
+            : `An earlier payment session is older than ${expiryMinutes} minutes (${unresolvedSession.merchantOrderReference}), but SriPay has not confirmed it is safe to remove. Its payment amount or order differs from this checkout. Do not pay again; check the payment status or contact us.`,
+          merchantOrderReference: unresolvedSession.merchantOrderReference,
+          ...(unresolvedSession.sessionId && { sessionId: unresolvedSession.sessionId }),
+        });
+      }
     }
 
-    const total = products.reduce((sum, product) => sum + product.price * product.qty, 0);
-    if (!Number.isFinite(total) || total <= 0) {
-      return res.status(422).json({ success: false, message: "The selected items have an invalid checkout total" });
-    }
-    const amount = total.toFixed(2);
     const redirectUrl = process.env.SRIPAY_REDIRECT_URL?.trim();
     const merchantOrderReference = createSriPayMerchantOrderReference();
     const paymentSession = await PaymentSession.create({
@@ -156,12 +238,7 @@ export const createSriPaySession = async (req, res) => {
       merchantOrderReference,
       amount,
       currency,
-      delivery: {
-        address: address.trim(),
-        country: country.trim(),
-        contactNumber: contactNumber.trim(),
-        additionalNote: additionalNote.trim(),
-      },
+      delivery,
       products,
     });
 

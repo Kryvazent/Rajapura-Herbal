@@ -26,7 +26,7 @@ const isTerminalUnpaid = (session, inquiry) =>
   || session.providerPaymentStatus === "expired"
   || (session.providerPaymentStatus === "failed" && (inquiry.canProceed === false || session.sessionState === "used"));
 
-const cleanupOneSession = async (candidate, now) => {
+const cleanupOneSession = async (candidate, now, replacementReason = null) => {
   const session = await PaymentSession.findOneAndUpdate({
     _id: candidate._id,
     $or: [
@@ -74,7 +74,7 @@ const cleanupOneSession = async (candidate, now) => {
     if (inquiry.sessionState === "active" && inquiry.canProceed === true && inquiry.paymentStatus === "not_started") {
       const close = await closeSriPayCheckoutSession(session.sessionId, {
         reasonCode: "ORDER_CANCELLED",
-        reason: `Checkout session expired after ${getSriPaySessionExpiryMinutes()} minutes without a completed payment`,
+        reason: replacementReason ?? `Checkout session expired after ${getSriPaySessionExpiryMinutes()} minutes without a completed payment`,
       });
       session.close = close.close ?? null;
       if (typeof close.sessionState === "string") session.sessionState = close.sessionState;
@@ -94,6 +94,12 @@ const cleanupOneSession = async (candidate, now) => {
     });
   }
 };
+
+export const retireSriPaySessionForReplacement = async (sessionId) => cleanupOneSession(
+  { _id: sessionId },
+  new Date(),
+  "Checkout order details changed; replacing the unpaid session",
+);
 
 export const cleanupExpiredSriPaySessions = async ({ customerId, now = new Date(), limit = 100 } = {}) => {
   const cutoff = new Date(now.getTime() - getSriPaySessionExpiryMinutes() * 60_000);
