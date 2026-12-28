@@ -2,7 +2,13 @@ import PaymentSession from "../models/PaymentSession.js";
 import { closeSriPayCheckoutSession, inquireSriPayCheckoutSession } from "./sriPayService.js";
 import { fulfillPaidSriPaySession } from "./sriPayFulfillmentService.js";
 
-export const SRIPAY_UNFINISHED_SESSION_MINUTES = 30;
+const DEFAULT_SESSION_EXPIRY_MINUTES = 30;
+export const getSriPaySessionExpiryMinutes = () => {
+  const configured = Number(process.env.SRIPAY_SESSION_EXPIRY_MINUTES);
+  return Number.isInteger(configured) && configured >= 1 && configured <= 10_080
+    ? configured
+    : DEFAULT_SESSION_EXPIRY_MINUTES;
+};
 
 const persistInquiry = async (session, inquiry) => {
   session.providerPaymentStatus = typeof inquiry.paymentStatus === "string" ? inquiry.paymentStatus : "unknown";
@@ -68,7 +74,7 @@ const cleanupOneSession = async (candidate, now) => {
     if (inquiry.sessionState === "active" && inquiry.canProceed === true && inquiry.paymentStatus === "not_started") {
       const close = await closeSriPayCheckoutSession(session.sessionId, {
         reasonCode: "ORDER_CANCELLED",
-        reason: "Checkout session expired after 30 minutes without a completed payment",
+        reason: `Checkout session expired after ${getSriPaySessionExpiryMinutes()} minutes without a completed payment`,
       });
       session.close = close.close ?? null;
       if (typeof close.sessionState === "string") session.sessionState = close.sessionState;
@@ -90,7 +96,7 @@ const cleanupOneSession = async (candidate, now) => {
 };
 
 export const cleanupExpiredSriPaySessions = async ({ customerId, now = new Date(), limit = 100 } = {}) => {
-  const cutoff = new Date(now.getTime() - SRIPAY_UNFINISHED_SESSION_MINUTES * 60_000);
+  const cutoff = new Date(now.getTime() - getSriPaySessionExpiryMinutes() * 60_000);
   const query = {
     createdAt: { $lte: cutoff },
     fulfillmentStatus: { $ne: "completed" },

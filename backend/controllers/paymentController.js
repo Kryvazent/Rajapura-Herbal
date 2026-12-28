@@ -5,7 +5,7 @@ import Customer from "../models/Customer.js";
 import PaymentSession from "../models/PaymentSession.js";
 import { createSriPayCheckoutSession, createSriPayMerchantOrderReference, inquireSriPayCheckoutSession, closeSriPayCheckoutSession } from "../services/sriPayService.js";
 import { fulfillPaidSriPaySession } from "../services/sriPayFulfillmentService.js";
-import { cleanupExpiredSriPaySessions } from "../services/sriPaySessionCleanupService.js";
+import { cleanupExpiredSriPaySessions, getSriPaySessionExpiryMinutes } from "../services/sriPaySessionCleanupService.js";
 
 const isSriLankanAddress = (value) => /\b(?:sri\s*lanka|sri\s*lankan|ceylon)\b/i.test(value);
 const isSriLankanMobile = (value) => {
@@ -123,20 +123,21 @@ export const createSriPaySession = async (req, res) => {
       ],
     }).sort({ createdAt: -1 }).select("merchantOrderReference creationStatus sessionId sessionState providerPaymentStatus createdAt");
     if (unresolvedSession) {
-      const removalTime = new Date(unresolvedSession.createdAt.getTime() + 30 * 60_000);
+      const expiryMinutes = getSriPaySessionExpiryMinutes();
+      const removalTime = new Date(unresolvedSession.createdAt.getTime() + expiryMinutes * 60_000);
       const minutesRemaining = Math.max(0, Math.ceil((removalTime.getTime() - Date.now()) / 60_000));
       if (unresolvedSession.creationStatus !== "created" || !unresolvedSession.sessionId) {
         return res.status(409).json({
           success: false,
-          message: `An earlier checkout is still being reconciled (${unresolvedSession.merchantOrderReference}). It cannot be automatically removed until SriPay confirms whether a session was created, even after 30 minutes. Do not pay again; contact us with this reference.`,
+          message: `An earlier checkout is still being reconciled (${unresolvedSession.merchantOrderReference}). It cannot be automatically removed until SriPay confirms whether a session was created, even after ${expiryMinutes} minutes. Do not pay again; contact us with this reference.`,
           merchantOrderReference: unresolvedSession.merchantOrderReference,
         });
       }
       return res.status(409).json({
         success: false,
         message: minutesRemaining > 0
-          ? `An earlier payment session is still active or unconfirmed (${unresolvedSession.merchantOrderReference}). Unpaid sessions are automatically closed and removed after 30 minutes; about ${minutesRemaining} minute(s) remain. Check its status before starting another payment.`
-          : `An earlier payment session is older than 30 minutes (${unresolvedSession.merchantOrderReference}), but SriPay has not confirmed it is safe to remove. Do not pay again; check the payment status or contact us.`,
+          ? `An earlier payment session is still active or unconfirmed (${unresolvedSession.merchantOrderReference}). Unpaid sessions become eligible for automatic cleanup after ${expiryMinutes} minutes; about ${minutesRemaining} minute(s) remain. Check its status before starting another payment.`
+          : `An earlier payment session is older than ${expiryMinutes} minutes (${unresolvedSession.merchantOrderReference}), but SriPay has not confirmed it is safe to remove. Do not pay again; check the payment status or contact us.`,
         merchantOrderReference: unresolvedSession.merchantOrderReference,
         ...(unresolvedSession.sessionId && { sessionId: unresolvedSession.sessionId }),
       });
@@ -255,7 +256,7 @@ export const createSriPaySession = async (req, res) => {
       return res.status(409).json({
         success: false,
         message: existingSession
-          ? `An earlier checkout is still being prepared or needs reconciliation (${existingSession.merchantOrderReference}). Unpaid sessions are automatically closed and removed after 30 minutes once SriPay confirms no payment completed. Check its status before starting another payment.`
+          ? `An earlier checkout is still being prepared or needs reconciliation (${existingSession.merchantOrderReference}). Unpaid sessions become eligible for automatic cleanup after ${getSriPaySessionExpiryMinutes()} minutes, once SriPay confirms no payment completed. Check its status before starting another payment.`
           : "Another online checkout is already being prepared or is still active. Check the existing payment session before retrying.",
         ...(existingSession && {
           merchantOrderReference: existingSession.merchantOrderReference,
