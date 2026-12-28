@@ -24,6 +24,7 @@ const paymentSessionSchema = new mongoose.Schema({
   orderNotificationSent: [{ type: String, enum: ["customer", "store"] }],
   cartClearedAt: { type: Date, default: null },
   cleanupLeaseUntil: { type: Date, default: null },
+  supersededAt: { type: Date, default: null },
   delivery: {
     address: { type: String, required: true, trim: true },
     country: { type: String, required: true, trim: true },
